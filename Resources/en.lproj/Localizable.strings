@@ -1,0 +1,11 @@
+"app.name" = "Scan Me IA";
+"placeholder" = "Capture a document";
+"action.camera" = "Camera";
+"action.library" = "Library";
+"action.crop" = "Crop";
+"action.extract" = "Extract with AI";
+"export.title" = "Export";
+"export.pdf" = "PDF";
+"export.png" = "PNG";
+"export.json" = "JSON";
+"export.txt" = "TXT";
