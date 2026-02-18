@@ -6,6 +6,8 @@ struct RootView: View {
     @State private var showingCamera = false
     @State private var showingLibrary = false
     @State private var extractedJSON: String = ""
+    @State private var isLoading = false
+    @State private var error: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -45,10 +47,15 @@ struct RootView: View {
                 .padding(.horizontal, 16)
 
                 Button {
-                    // TODO: Call Kimi Vision here using KIMI_API_KEY
+                    Task { await extract() }
                 } label: {
-                    Text(L10n.t("action.extract"))
-                        .frame(maxWidth: .infinity)
+                    if isLoading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Text(L10n.t("action.extract"))
+                            .frame(maxWidth: .infinity)
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .padding(.horizontal, 16)
@@ -56,6 +63,13 @@ struct RootView: View {
 
                 ExportPanel(json: extractedJSON, image: cropped ?? image)
                     .padding(.horizontal, 16)
+
+                if let error {
+                    Text(error)
+                        .foregroundStyle(.red)
+                        .font(.footnote)
+                        .padding(.horizontal, 16)
+                }
 
                 Spacer()
             }

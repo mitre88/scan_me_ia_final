@@ -49,3 +49,4 @@ targets:
         NSCameraUsageDescription: $(INFOPLIST_KEY_NSCameraUsageDescription)
         NSPhotoLibraryUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryUsageDescription)
         NSPhotoLibraryAddUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription)
+        KIMI_API_KEY: "YOUR_KEY_HERE"

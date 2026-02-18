@@ -8,9 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		0366F18666E9D502894E7526 /* PlaceholderCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3046A0980F5BC3EE459CEAB5 /* PlaceholderCard.swift */; };
+		263394D6EA9502DEB07F4256 /* ExtractionPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C92E940258846CCE383A833 /* ExtractionPrompt.swift */; };
 		2EB594EF779D309B660C60B3 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C3A4487ED93A2C36244372 /* RootView.swift */; };
+		393BC9B3F31A1BFCA2253ED4 /* RootView+Extract.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35A1946684E0E4A236D4405 /* RootView+Extract.swift */; };
 		4CAE1AA01338D4F2EECA41C5 /* ExportPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D6CAA6E728FC687BAA8084D /* ExportPanel.swift */; };
 		714F46DB4823B297BDADE40A /* ScanMeIAApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */; };
+		7E991AD34596924E9627997E /* KimiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410FBDE4C97B88DF2A3B45E9 /* KimiClient.swift */; };
 		D9770B82ADF22108FF36848D /* ImagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83903B9001150BB2DCAF0F7 /* ImagePicker.swift */; };
 		DB4ADE81D1FEB7399335CEF2 /* CropperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66E5BD6C01491470E258886 /* CropperView.swift */; };
 		E39AA39B083BCD6ED1548CDF /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FED650841409D6BE014FAFB /* L10n.swift */; };
@@ -18,14 +21,17 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0C92E940258846CCE383A833 /* ExtractionPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtractionPrompt.swift; sourceTree = "<group>"; };
 		1D6CAA6E728FC687BAA8084D /* ExportPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportPanel.swift; sourceTree = "<group>"; };
 		3046A0980F5BC3EE459CEAB5 /* PlaceholderCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderCard.swift; sourceTree = "<group>"; };
+		410FBDE4C97B88DF2A3B45E9 /* KimiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KimiClient.swift; sourceTree = "<group>"; };
 		5FED650841409D6BE014FAFB /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
 		A78A60DEFCC3C6B1F09BA5F5 /* ScanMeIA.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ScanMeIA.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7C3A4487ED93A2C36244372 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B83903B9001150BB2DCAF0F7 /* ImagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePicker.swift; sourceTree = "<group>"; };
 		C177C16DA0929804681DEA3B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		E66E5BD6C01491470E258886 /* CropperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropperView.swift; sourceTree = "<group>"; };
+		F35A1946684E0E4A236D4405 /* RootView+Extract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RootView+Extract.swift"; sourceTree = "<group>"; };
 		FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanMeIAApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -43,10 +49,13 @@
 			children = (
 				E66E5BD6C01491470E258886 /* CropperView.swift */,
 				1D6CAA6E728FC687BAA8084D /* ExportPanel.swift */,
+				0C92E940258846CCE383A833 /* ExtractionPrompt.swift */,
 				B83903B9001150BB2DCAF0F7 /* ImagePicker.swift */,
+				410FBDE4C97B88DF2A3B45E9 /* KimiClient.swift */,
 				5FED650841409D6BE014FAFB /* L10n.swift */,
 				3046A0980F5BC3EE459CEAB5 /* PlaceholderCard.swift */,
 				B7C3A4487ED93A2C36244372 /* RootView.swift */,
+				F35A1946684E0E4A236D4405 /* RootView+Extract.swift */,
 				FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */,
 				C177C16DA0929804681DEA3B /* Theme.swift */,
 			);
@@ -116,9 +125,12 @@
 			files = (
 				DB4ADE81D1FEB7399335CEF2 /* CropperView.swift in Sources */,
 				4CAE1AA01338D4F2EECA41C5 /* ExportPanel.swift in Sources */,
+				263394D6EA9502DEB07F4256 /* ExtractionPrompt.swift in Sources */,
 				D9770B82ADF22108FF36848D /* ImagePicker.swift in Sources */,
+				7E991AD34596924E9627997E /* KimiClient.swift in Sources */,
 				E39AA39B083BCD6ED1548CDF /* L10n.swift in Sources */,
 				0366F18666E9D502894E7526 /* PlaceholderCard.swift in Sources */,
+				393BC9B3F31A1BFCA2253ED4 /* RootView+Extract.swift in Sources */,
 				2EB594EF779D309B660C60B3 /* RootView.swift in Sources */,
 				714F46DB4823B297BDADE40A /* ScanMeIAApp.swift in Sources */,
 				FA7D531BC30C622AC156568A /* Theme.swift in Sources */,
