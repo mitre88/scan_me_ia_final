@@ -1,0 +1,4 @@
+project_id = "mdiuxixvvkhnwdakjeub"
+
+[functions.kimi-extract]
+verify_jwt = false

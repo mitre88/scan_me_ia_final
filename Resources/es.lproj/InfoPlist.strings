@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Scan Me IA";
+"NSCameraUsageDescription" = "Captura documentos para escanearlos";
+"NSPhotoLibraryUsageDescription" = "Selecciona fotos de documentos para escanear";
+"NSPhotoLibraryAddUsageDescription" = "Guarda y exporta documentos escaneados";

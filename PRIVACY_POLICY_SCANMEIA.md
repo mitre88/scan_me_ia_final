@@ -10,10 +10,11 @@ This Privacy Policy explains how ScanMeIA processes data when you use the app.
 
 ## How data is processed
 - **Local mode (on-device):** image and text are processed on the device.
-- **Cloud mode (optional):** if you explicitly allow cloud processing in the app consent dialog, the selected document image and extracted text are sent to a third-party AI provider.
+- **Cloud mode (optional):** if you explicitly allow cloud processing in the app consent dialog, the selected document image and extracted text are sent to our backend and then forwarded to a third-party AI provider.
 
 ## Third-party processing
 When cloud mode is enabled by the user, data is processed by:
+- **Supabase** (backend relay and request handling)
 - **Moonshot AI** (Kimi API services)
 
 The app requests user permission before sending data for cloud processing. You can decline and continue in local-only mode.
@@ -25,6 +26,7 @@ The app requests user permission before sending data for cloud processing. You c
 ## Data sharing
 - We do not sell personal data.
 - Data is shared only as required to provide the optional cloud extraction feature described above.
+- Third-party processors are expected to provide the same or equivalent protection for the data they process on our behalf.
 
 ## Retention
 - In-app processing results are stored locally on the device unless the user exports or deletes them.

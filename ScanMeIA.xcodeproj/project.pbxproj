@@ -14,6 +14,7 @@
 		4CAE1AA01338D4F2EECA41C5 /* ExportPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D6CAA6E728FC687BAA8084D /* ExportPanel.swift */; };
 		714F46DB4823B297BDADE40A /* ScanMeIAApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */; };
 		7E991AD34596924E9627997E /* KimiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 410FBDE4C97B88DF2A3B45E9 /* KimiClient.swift */; };
+		82B498FF6A2E5B2A88C64CAB /* ResultRegexFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1BF63C7EB0748A5841B2A47 /* ResultRegexFormatter.swift */; };
 		D9770B82ADF22108FF36848D /* ImagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83903B9001150BB2DCAF0F7 /* ImagePicker.swift */; };
 		DB4ADE81D1FEB7399335CEF2 /* CropperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66E5BD6C01491470E258886 /* CropperView.swift */; };
 		E39AA39B083BCD6ED1548CDF /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FED650841409D6BE014FAFB /* L10n.swift */; };
@@ -30,6 +31,7 @@
 		B7C3A4487ED93A2C36244372 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B83903B9001150BB2DCAF0F7 /* ImagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePicker.swift; sourceTree = "<group>"; };
 		C177C16DA0929804681DEA3B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		C1BF63C7EB0748A5841B2A47 /* ResultRegexFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultRegexFormatter.swift; sourceTree = "<group>"; };
 		E66E5BD6C01491470E258886 /* CropperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropperView.swift; sourceTree = "<group>"; };
 		F35A1946684E0E4A236D4405 /* RootView+Extract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RootView+Extract.swift"; sourceTree = "<group>"; };
 		FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanMeIAApp.swift; sourceTree = "<group>"; };
@@ -54,6 +56,7 @@
 				410FBDE4C97B88DF2A3B45E9 /* KimiClient.swift */,
 				5FED650841409D6BE014FAFB /* L10n.swift */,
 				3046A0980F5BC3EE459CEAB5 /* PlaceholderCard.swift */,
+				C1BF63C7EB0748A5841B2A47 /* ResultRegexFormatter.swift */,
 				B7C3A4487ED93A2C36244372 /* RootView.swift */,
 				F35A1946684E0E4A236D4405 /* RootView+Extract.swift */,
 				FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */,
@@ -98,6 +101,11 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					84B5349218C936C525AD8A2F = {
+						ProvisioningStyle = Automatic;
+					};
+				};
 			};
 			buildConfigurationList = 363D4AAA76C11FA75401CF50 /* Build configuration list for PBXProject "ScanMeIA" */;
 			compatibilityVersion = "Xcode 14.0";
@@ -130,6 +138,7 @@
 				7E991AD34596924E9627997E /* KimiClient.swift in Sources */,
 				E39AA39B083BCD6ED1548CDF /* L10n.swift in Sources */,
 				0366F18666E9D502894E7526 /* PlaceholderCard.swift in Sources */,
+				82B498FF6A2E5B2A88C64CAB /* ResultRegexFormatter.swift in Sources */,
 				393BC9B3F31A1BFCA2253ED4 /* RootView+Extract.swift in Sources */,
 				2EB594EF779D309B660C60B3 /* RootView.swift in Sources */,
 				714F46DB4823B297BDADE40A /* ScanMeIAApp.swift in Sources */,
@@ -152,7 +161,7 @@
 				);
 				SDKROOT = iphoneos;
 				SWIFTUI_PREVIEW_DEVICE = "iPhone 16";
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -160,6 +169,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
@@ -189,6 +199,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
@@ -207,7 +218,10 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Capture documents for scanning";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save and export scanned documents";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select images to scan";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select document photos to scan";
+				INFOPLIST_KEY_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaXV4aXh2dmtobndkYWtqZXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwOTE5MzAsImV4cCI6MjA3NjY2NzkzMH0.01KujKFTStAZXAr9rUR_fTHwr064ZNdR2upYJ-C1hU4";
+				INFOPLIST_KEY_SUPABASE_FUNCTION_NAME = "kimi-extract";
+				INFOPLIST_KEY_SUPABASE_URL = "https://mdiuxixvvkhnwdakjeub.supabase.co";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = NO;
@@ -218,11 +232,13 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mitre88.scanmeia;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = ScanMeIA;
 				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -238,7 +254,7 @@
 				);
 				SDKROOT = iphoneos;
 				SWIFTUI_PREVIEW_DEVICE = "iPhone 16";
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -246,6 +262,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
@@ -275,6 +292,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -299,7 +317,10 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Capture documents for scanning";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save and export scanned documents";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select images to scan";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select document photos to scan";
+				INFOPLIST_KEY_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaXV4aXh2dmtobndkYWtqZXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwOTE5MzAsImV4cCI6MjA3NjY2NzkzMH0.01KujKFTStAZXAr9rUR_fTHwr064ZNdR2upYJ-C1hU4";
+				INFOPLIST_KEY_SUPABASE_FUNCTION_NAME = "kimi-extract";
+				INFOPLIST_KEY_SUPABASE_URL = "https://mdiuxixvvkhnwdakjeub.supabase.co";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = NO;
@@ -311,11 +332,13 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mitre88.scanmeia;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = ScanMeIA;
 				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};

@@ -20,8 +20,6 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>KIMI_API_KEY</key>
-	<string>YOUR_KEY_HERE</string>
 	<key>LSApplicationCategoryType</key>
 	<string>$(INFOPLIST_KEY_LSApplicationCategoryType)</string>
 	<key>NSCameraUsageDescription</key>
@@ -30,6 +28,12 @@
 	<string>$(INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription)</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSPhotoLibraryUsageDescription)</string>
+	<key>SUPABASE_ANON_KEY</key>
+	<string>$(INFOPLIST_KEY_SUPABASE_ANON_KEY)</string>
+	<key>SUPABASE_FUNCTION_NAME</key>
+	<string>$(INFOPLIST_KEY_SUPABASE_FUNCTION_NAME)</string>
+	<key>SUPABASE_URL</key>
+	<string>$(INFOPLIST_KEY_SUPABASE_URL)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict/>
 	<key>UILaunchScreen</key>
@@ -41,6 +45,13 @@
 	<key>UISupportedInterfaceOrientations~iphone</key>
 	<array>
 		<string>$(INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone)</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

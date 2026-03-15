@@ -1,67 +1,95 @@
 import SwiftUI
 
 enum Theme {
-    // Backgrounds
-    static let bg = Color(red: 0.05, green: 0.05, blue: 0.05)           // #0D0D0D
-    static let bgDeep = Color(red: 0.10, green: 0.10, blue: 0.18)       // #1A1A2E
-    static let card = Color.white.opacity(0.06)
+    static let background = Color(red: 0.96, green: 0.96, blue: 0.95)
+    static let backgroundAlt = Color(red: 0.92, green: 0.92, blue: 0.90)
+    static let surface = Color.white
+    static let surfaceStrong = Color.white
+    static let ink = Color.black
+    static let muted = Color.black.opacity(0.58)
+    static let border = Color.black.opacity(0.12)
+    static let accentStrong = Color.black
+}
 
-    // Text
-    static let ink = Color.white
-    static let muted = Color.white.opacity(0.5)
+enum AppMotion {
+    static let quickSpring = Animation.spring(response: 0.28, dampingFraction: 0.86)
+    static let softSpring = Animation.spring(response: 0.46, dampingFraction: 0.9)
+}
 
-    // Neon accents
-    static let cyan = Color(red: 0, green: 0.96, blue: 1)               // #00F5FF
-    static let neonGreen = Color(red: 0.22, green: 1, blue: 0.08)       // #39FF14
-    static let purple = Color(red: 0.75, green: 0.25, blue: 0.75)       // #BF40BF
-
-    // Borders
-    static let border = Color.white.opacity(0.10)
-    static let neonBorder = cyan.opacity(0.5)
-
-    // Gradient backgrounds
-    static var bgGradient: LinearGradient {
-        LinearGradient(
-            colors: [bg, bgDeep, bg],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+struct PrimaryFillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.headline, design: .default).weight(.semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.black.opacity(configuration.isPressed ? 0.78 : 0.92))
+            )
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(AppMotion.quickSpring, value: configuration.isPressed)
     }
 }
 
-// MARK: - Glow modifier
-struct NeonGlow: ViewModifier {
-    var color: Color
-    var radius: CGFloat
+struct SecondarySoftButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.subheadline, design: .default).weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.88 : 0.94))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Theme.border, lineWidth: 1)
+            )
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(AppMotion.quickSpring, value: configuration.isPressed)
+    }
+}
+
+private struct StagedEntranceModifier: ViewModifier {
+    let show: Bool
+    let index: Int
 
     func body(content: Content) -> some View {
         content
-            .shadow(color: color.opacity(0.6), radius: radius)
-            .shadow(color: color.opacity(0.3), radius: radius * 2)
+            .opacity(show ? 1 : 0)
+            .offset(y: show ? 0 : 18)
+            .animation(AppMotion.softSpring.delay(Double(index) * 0.04), value: show)
     }
 }
 
 extension View {
-    func neonGlow(_ color: Color = Theme.cyan, radius: CGFloat = 6) -> some View {
-        modifier(NeonGlow(color: color, radius: radius))
-    }
-
-    func glassCard(borderColor: Color = Theme.neonBorder) -> some View {
-        self
-            .background(.ultraThinMaterial.opacity(0.4))
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(borderColor, lineWidth: 1)
-            }
-            .shadow(color: borderColor.opacity(0.3), radius: 8)
+    func stagedEntrance(_ show: Bool, index: Int) -> some View {
+        modifier(StagedEntranceModifier(show: show, index: index))
     }
 
     func scanScreen() -> some View {
-        self
-            .background(Theme.bgGradient.ignoresSafeArea())
-            .foregroundStyle(Theme.ink)
-            .tint(Theme.cyan)
+        background(
+            LinearGradient(
+                colors: [Theme.background, Theme.backgroundAlt],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+        )
+        .foregroundStyle(Theme.ink)
+    }
+
+    func scanCard(cornerRadius: CGFloat = 24) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(Theme.border, lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.06), radius: 16, x: 0, y: 8)
     }
 }
