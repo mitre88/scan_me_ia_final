@@ -96,6 +96,8 @@ export function createHandler({ identifyCaller, isRateLimited, providers, budget
           attemptTimeoutMs,
           request.signal,
         );
+        // A metadata-only response must fall through to the next provider or local OCR.
+        if (!document.raw_text?.trim()) throw new Error("Missing transcription");
         console.log("scan", provider.name, "ok", Date.now() - started);
         return reply(200, { document });
       } catch (error) {
@@ -119,17 +121,28 @@ async function readBoundedJson(request: Request, maxBytes: number, deadline: num
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
+  let stopped = false;
+  const stopReading = () => {
+    if (stopped) return;
+    stopped = true;
+    // Cancel settles a pending read immediately. The source's own cleanup may never finish.
+    void reader.cancel().catch(() => {});
+  };
+  const timer = setTimeout(stopReading, Math.max(0, deadline - Date.now()));
+  request.signal.addEventListener("abort", stopReading, { once: true });
   try {
+    if (request.signal.aborted || Date.now() >= deadline) stopReading();
     while (true) {
-      if (request.signal?.aborted || Date.now() >= deadline) {
-        await reader.cancel().catch(() => {});
+      const { done, value } = await reader.read();
+      // Cancellation also reports done, but a partial upload cannot be treated as EOF.
+      if (stopped || Date.now() >= deadline) {
+        stopReading();
         return null;
       }
-      const { done, value } = await reader.read();
       if (done) break;
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
-        await reader.cancel().catch(() => {});
+        stopReading();
         return null;
       }
       chunks.push(value);
@@ -137,6 +150,8 @@ async function readBoundedJson(request: Request, maxBytes: number, deadline: num
   } catch {
     return null;
   } finally {
+    clearTimeout(timer);
+    request.signal.removeEventListener("abort", stopReading);
     reader.releaseLock();
   }
 

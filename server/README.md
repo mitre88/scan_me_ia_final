@@ -1,6 +1,6 @@
 # ScanMeIA server
 
-Receives a document image from the app, extracts its data with an AI provider and returns it. It stores nothing.
+Receives a document image from the app, extracts its data with an AI provider and returns it. The handler does not persist images or extracted text. It caches up to 256 pairs of hashed receipt and caller identifiers in memory. Entries are valid for ten minutes and are removed on expired lookup or eviction. The firewall receives the hashed caller identifier to limit usage. Technical logs report the provider, outcome and duration.
 
 - Live at https://scanmeia.vercel.app (Vercel project `scanmeia`). It also serves the privacy and support pages.
 - `POST /api/extract` needs `Authorization: Bearer <app transaction>`, the App Store proof of download signed by Apple.

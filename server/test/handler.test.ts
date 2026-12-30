@@ -31,6 +31,23 @@ describe("extract", () => {
     expect(await response.json()).toEqual({ document });
   });
 
+  it.each([null, "", " \t\n "])("tries the backup for a missing transcription %#", async (raw_text) => {
+    const first = { name: "first", extract: vi.fn(async () => ({ ...document, raw_text })) };
+    const second = ok("second");
+    const response = await call({ providers: [first, second] });
+    expect(first.extract).toHaveBeenCalledOnce();
+    expect(second.extract).toHaveBeenCalledOnce();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ document });
+  });
+
+  it("signals extraction failure for local recovery if neither provider returns text", async () => {
+    const blank = (name: string) => ({ name, extract: async () => ({ ...document, raw_text: " " }) });
+    const response = await call({ providers: [blank("first"), blank("second")] });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: { code: "extraction_failed" } });
+  });
+
   it.each([[{}], [{ Authorization: "Bearer bad" }], [{ Authorization: "good" }]])("rejects callers without proof %#", async (headers) => {
     const provider = ok("first");
     expect((await call({ providers: [provider] }, valid, headers as Record<string, string>)).status).toBe(401);
@@ -59,7 +76,7 @@ describe("extract", () => {
     expect(provider.extract).not.toHaveBeenCalled();
   });
 
-  it("rejects oversized content-length and streams over 4.5 MB without calling providers", async () => {
+  it("rejects an oversized content-length without calling providers", async () => {
     const provider = ok("first");
     const response = await call(
       { providers: [provider] },
@@ -68,6 +85,49 @@ describe("extract", () => {
     );
     expect(response.status).toBe(400);
     expect(provider.extract).not.toHaveBeenCalled();
+  });
+
+  it.each(["deadline", "disconnect", "oversize"])("stops a pending upload on %s", async (reason) => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const provider = ok("first");
+      const cancel = vi.fn(() => new Promise<void>(() => {}));
+      const body = new ReadableStream<Uint8Array>({
+        start(stream) {
+          // A complete-looking JSON prefix must not be used if the upload never finishes.
+          stream.enqueue(new TextEncoder().encode(JSON.stringify(valid)));
+          if (reason === "oversize") stream.enqueue(new Uint8Array(4_500_000));
+        },
+        cancel,
+      });
+      const handler = createHandler({
+        identifyCaller: async () => "caller",
+        isRateLimited: async () => false,
+        providers: [provider],
+        budget: { totalMs: 100 },
+      });
+      const request = new Request("https://example.test/api/extract", {
+        method: "POST", headers: { Authorization: "Bearer good" },
+        body, duplex: "half", signal: controller.signal,
+      } as RequestInit);
+      const pending = handler(request);
+      await vi.advanceTimersByTimeAsync(0);
+      if (reason !== "oversize") {
+        expect(request.body?.locked).toBe(true);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(cancel).not.toHaveBeenCalled();
+        if (reason === "disconnect") controller.abort();
+        await vi.advanceTimersByTimeAsync(reason === "deadline" ? 50 : 0);
+      }
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(request.body?.locked).toBe(false);
+      expect((await pending).status).toBe(400);
+      expect(provider.extract).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses 30 s for the primary and gives the fallback the rest of the 52 s by default", async () => {
