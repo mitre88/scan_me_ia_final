@@ -5,13 +5,13 @@ import XCTest
 @MainActor
 final class ScreenTourTests: XCTestCase {
     private struct Copy {
-        let library, extract, settings, copy, cancel: String
+        let library, extract, copy, cancel, text, receipt: String
     }
 
     private let copies = [
-        "es": Copy(library: "Elegir una foto", extract: "Escanear", settings: "Idioma y privacidad", copy: "Copiar", cancel: "Cancelar"),
-        "en": Copy(library: "Choose a photo", extract: "Scan", settings: "Language and privacy", copy: "Copy", cancel: "Cancel"),
-        "fr": Copy(library: "Choisir une photo", extract: "Scanner", settings: "Langue et confidentialité", copy: "Copier", cancel: "Annuler")
+        "es": Copy(library: "Elegir una foto", extract: "Escanear", copy: "Copiar", cancel: "Cancelar", text: "contrato", receipt: "ticket"),
+        "en": Copy(library: "Choose a photo", extract: "Scan", copy: "Copy", cancel: "Cancel", text: "contrato_en", receipt: "ticket_en"),
+        "fr": Copy(library: "Choisir une photo", extract: "Scanner", copy: "Copier", cancel: "Annuler", text: "carta_fr", receipt: "ticket_fr")
     ]
     private var environment: [String: String] { ProcessInfo.processInfo.environment }
     private var deviceName: String { environment["SCANMEIA_DEVICE_LABEL"] ?? "device" }
@@ -36,8 +36,8 @@ final class ScreenTourTests: XCTestCase {
     }
 
     func testEnglishAndFrench() throws {
-        try tour(["start", "crop", "waiting", "text", "consent"], language: "en")
-        try tour(["start", "crop", "waiting", "text", "consent"], language: "fr")
+        try tour(["start", "crop", "waiting", "text", "table", "export", "consent"], language: "en")
+        try tour(["start", "crop", "waiting", "text", "table", "export", "consent"], language: "fr")
     }
 
     /// Sends a real document to the test server from the app and checks the text on screen.
@@ -109,7 +109,8 @@ final class ScreenTourTests: XCTestCase {
             arguments += ["-privacy.cloudConsent", "cloudAllowed", "-privacy.cloudConsent.version", "3"]
         }
         if state != "start" {
-            let document = ["table", "export"].contains(state) ? "ticket" : "contrato"
+            let copy = copies[language]
+            let document = (["table", "export"].contains(state) ? copy?.receipt : copy?.text) ?? "contrato"
             arguments += ["-SCAN_SAMPLE_IMAGE", "\(samples)/\(document).jpg"]
             if ["text", "table", "export", "fallback"].contains(state) {
                 arguments += ["-SCAN_SAMPLE_RESULT", "\(samples)/resultado-\(document).json"]
