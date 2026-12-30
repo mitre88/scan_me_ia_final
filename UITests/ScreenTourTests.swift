@@ -95,7 +95,7 @@ final class ScreenTourTests: XCTestCase {
             if copy.waitForExistence(timeout: 30),
                app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'ARRENDAMIENTO'")).firstMatch.exists { break }
             app.buttons["Nuevo escaneo"].firstMatch.tap()
-            app.buttons["Nuevo escaneo"].allElementsBoundByIndex.last?.tap()
+            app.buttons.matching(NSPredicate(format: "label == 'Nuevo escaneo'")).allElementsBoundByIndex.last?.tap()
         }
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'ARRENDAMIENTO'")).firstMatch.exists)
         keep("library-result")
