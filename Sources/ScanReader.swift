@@ -6,7 +6,6 @@ struct ScanReader: View {
     let wide: Bool
     let notice: String?
     @State private var expanded = false
-    @ScaledMetric(relativeTo: .body) private var columnWidth = 170
 
     var body: some View {
         let columns = wide
@@ -82,55 +81,12 @@ struct ScanReader: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 case .table(let rows):
-                    table(rows)
+                    ScanTable(rows: rows)
                 }
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .scanCard()
-    }
-
-    /// Wraps the longest column so every column stays visible; scrolls sideways only when that is not enough.
-    private func table(_ rows: [[String]]) -> some View {
-        let font = UIFont.preferredFont(forTextStyle: .body)
-        let count = rows.map(\.count).max() ?? 0
-        let widths = (0 ..< count).map { column in
-            rows.map { column < $0.count ? ($0[column] as NSString).size(withAttributes: [.font: font]).width : 0 }.max() ?? 0
-        }
-        let longest = widths.indices.max { widths[$0] < widths[$1] } ?? 0
-        let wrapped = min(widths.isEmpty ? 0 : widths[longest], font.pointSize * 6)
-        let needed = widths.enumerated().reduce(wrapped) { $0 + ($1.offset == longest ? 0 : $1.element.rounded(.up) + 14) }
-        return ViewThatFits(in: .horizontal) {
-            grid(rows) { cell, column in
-                cell.fixedSize(horizontal: column != longest, vertical: true)
-            }
-            .frame(idealWidth: needed, maxWidth: .infinity, alignment: .leading)
-            ScrollView(.horizontal) {
-                grid(rows) { cell, _ in
-                    cell.frame(maxWidth: columnWidth, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.bottom, 6)
-            }
-            .scrollIndicators(.visible)
-            .scrollIndicatorsFlash(onAppear: true)
-        }
-    }
-
-    private func grid<Cell: View>(_ rows: [[String]], @ViewBuilder cell: @escaping (Text, Int) -> Cell) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 0) {
-            ForEach(rows.indices, id: \.self) { row in
-                GridRow {
-                    ForEach(rows[row].indices, id: \.self) { column in
-                        cell(Text(verbatim: rows[row][column]).font(.body.monospacedDigit()), column)
-                            .padding(.vertical, 10)
-                            .textSelection(.enabled)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                Divider().gridCellUnsizedAxes(.horizontal)
-            }
-        }
     }
 }

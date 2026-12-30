@@ -1,3 +1,4 @@
+import Vision
 import XCTest
 
 /// Opens every screen in a Debug build and keeps a screenshot of each one.
@@ -65,6 +66,34 @@ final class ScreenTourTests: XCTestCase {
         keep("real-scan")
         copy.tap()
         XCTAssertTrue(app.buttons["Resultado copiado"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    /// Reads the real screen while scrolling: every amount of the receipt must be visible in full.
+    func testTableAmounts() throws { try readAmounts(suffix: "table-amounts", extra: []) }
+
+    func testTableAmountsLargeText() throws {
+        try readAmounts(suffix: "table-amounts-large",
+                        extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    }
+
+    private func readAmounts(suffix: String, extra: [String]) throws {
+        let app = launch(language: "es", samples: try samplesDirectory(), state: "table", extra: extra)
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 20))
+        var missing: Set = ["28.50", "57.00", "46.90", "32.00", "27.20", "189.00", "320.10"]
+        for page in 0 ..< 8 where !missing.isEmpty {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            keep("\(suffix)-\(page)")
+            let request = VNRecognizeTextRequest()
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(cgImage: try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)).perform([request])
+            let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            missing = missing.filter { !text.contains($0) }
+            // A short drag keeps an overlap, so no amount can hide between two pages.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.72))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.42)))
+        }
+        XCTAssertTrue(missing.isEmpty, "Not readable on screen: \(missing.sorted())")
+        app.terminate()
     }
 
     /// The two screens the store shows in every language.
