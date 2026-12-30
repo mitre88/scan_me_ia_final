@@ -18,7 +18,6 @@ final class ScreenTourTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = true
-        XCUIDevice.shared.appearance = .light
     }
 
     func testStates() throws {
@@ -28,7 +27,7 @@ final class ScreenTourTests: XCTestCase {
     func testDarkMode() throws {
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
-        try tour(["start", "crop", "text", "export"], language: "es", suffix: "dark")
+        try tour(["start", "crop", "waiting", "text", "table", "export", "error", "consent"], language: "es", suffix: "dark")
     }
 
     func testLargeText() throws {
@@ -86,6 +85,9 @@ final class ScreenTourTests: XCTestCase {
             // Wait for the opening transition so the picture shows the final layout.
             RunLoop.current.run(until: Date().addingTimeInterval(0.8))
             keep("\(state)-\(language)-\(suffix)")
+            if state == "start" {
+                XCTAssertEqual(try backgroundBrightness() < 0.3, suffix == "dark", "The screen must follow the \(suffix) setting")
+            }
             let window = app.windows.firstMatch.frame
             for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
                 XCTAssertGreaterThanOrEqual(button.frame.minX, window.minX - 1, "\(state): \(button.label)")
@@ -119,6 +121,18 @@ final class ScreenTourTests: XCTestCase {
         app.launchArguments = arguments + extra
         app.launch()
         return app
+    }
+
+    /// Brightness of the empty strip at the left edge, halfway down the screen.
+    private func backgroundBrightness() throws -> CGFloat {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let strip = try XCTUnwrap(image.cropping(to: CGRect(x: 4, y: image.height / 2, width: 8, height: 8)))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return CGFloat(Int(pixel[0]) + Int(pixel[1]) + Int(pixel[2])) / 765
     }
 
     private func keep(_ name: String) {
