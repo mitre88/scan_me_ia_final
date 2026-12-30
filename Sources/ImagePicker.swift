@@ -23,11 +23,34 @@ struct ImagePicker: UIViewControllerRepresentable {
         let parent: ImagePicker
         init(_ parent: ImagePicker) { self.parent = parent }
 
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
-            if let img = info[.originalImage] as? UIImage {
-                parent.onImage(img)
-            }
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            let imageURL = info[.imageURL] as? URL
+            let fallbackImage = (imageURL == nil) ? (info[.originalImage] as? UIImage) : nil
+            let backupImage = info[.originalImage] as? UIImage
+            let callback = parent.onImage
+
             picker.dismiss(animated: true)
+
+            Task.detached(priority: .userInitiated) {
+                let prepared: UIImage? = autoreleasepool {
+                    if let imageURL,
+                       let downsampled = DocumentImagePipeline.loadDownsampledImage(from: imageURL) {
+                        return downsampled
+                    }
+                    if let raw = fallbackImage ?? backupImage {
+                        return DocumentImagePipeline.normalizeForIntake(raw) ?? raw
+                    }
+                    return nil
+                }
+
+                guard let prepared else { return }
+                await MainActor.run {
+                    callback(prepared)
+                }
+            }
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {

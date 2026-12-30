@@ -29,6 +29,7 @@ struct RootView: View {
     @State var notice: String? = nil
     @State private var didCopyResult = false
     @State private var showContent = false
+    @State var scanSession = ScanSessionController()
 
     private var selectedImage: UIImage? { cropped ?? image }
     private var hasResult: Bool {
@@ -138,7 +139,7 @@ struct RootView: View {
                 #if DEBUG
                 if image == nil,
                    let path = UserDefaults.standard.string(forKey: "SCAN_SAMPLE_IMAGE"),
-                   let sample = UIImage(contentsOfFile: path) {
+                   let sample = DocumentImagePipeline.loadDownsampledImage(from: URL(fileURLWithPath: path)) {
                     applyNewImage(sample)
                 }
                 #endif
@@ -250,6 +251,7 @@ struct RootView: View {
             ZStack {
                 if let display = selectedImage {
                     CropperView(image: display) { result in
+                        cancelExtraction()
                         cropped = result
                     }
                     .frame(height: 360)
@@ -526,6 +528,10 @@ struct RootView: View {
                     .scaleEffect(1.25)
                 Text(L10n.t("loading.title"))
                     .font(.system(.headline, design: .default).weight(.semibold))
+                Button(cancelExtractionTitle) {
+                    cancelExtraction()
+                }
+                .buttonStyle(SecondarySoftButtonStyle())
             }
             .padding(.horizontal, 26)
             .padding(.vertical, 22)
@@ -552,8 +558,10 @@ struct RootView: View {
     }
 
     private func applyNewImage(_ newImage: UIImage) {
+        cancelExtraction()
+        let prepared = DocumentImagePipeline.normalizeForIntake(newImage) ?? newImage
         withAnimation(AppMotion.quickSpring) {
-            image = newImage
+            image = prepared
             cropped = nil
             extractedJSON = ""
             error = nil
@@ -562,6 +570,8 @@ struct RootView: View {
     }
 
     private func resetFlow() {
+        cancelExtraction()
+        Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
         withAnimation(AppMotion.quickSpring) {
             image = nil
             cropped = nil
@@ -575,9 +585,9 @@ struct RootView: View {
         guard selectedImage != nil, !isLoading else { return }
         switch cloudConsent {
         case .cloudAllowed:
-            Task { await extract(allowCloud: true) }
+            startExtraction(allowCloud: true)
         case .localOnly:
-            Task { await extract(allowCloud: false) }
+            startExtraction(allowCloud: false)
         case .undecided:
             presentCloudConsent(triggeredByExtraction: true)
         }
@@ -594,7 +604,7 @@ struct RootView: View {
         showingCloudConsent = false
 
         guard shouldContinue else { return }
-        Task { await extract(allowCloud: isCloudProcessingEnabled) }
+        startExtraction(allowCloud: isCloudProcessingEnabled)
     }
 
     private func setCloudConsent(_ consent: CloudConsent) {
