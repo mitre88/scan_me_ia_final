@@ -24,9 +24,10 @@ final class ScreenTourTests: XCTestCase {
         try tour(["start", "crop", "waiting", "text", "table", "export", "error", "fallback", "consent"], language: "es")
     }
 
+    /// XCUIDevice.appearance does not change the iOS 27 simulators, so the caller sets dark mode first:
+    /// `xcrun simctl ui <device> appearance dark`.
     func testDarkMode() throws {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
+        try XCTSkipUnless(environment["SCANMEIA_DARK"] == "1", "The device is not in dark mode")
         try tour(["start", "crop", "waiting", "text", "table", "export", "error", "consent"], language: "es", suffix: "dark")
     }
 
@@ -64,6 +65,11 @@ final class ScreenTourTests: XCTestCase {
         keep("real-scan")
         copy.tap()
         XCTAssertTrue(app.buttons["Resultado copiado"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    /// The two screens the store shows in every language.
+    func testStoreLanguages() throws {
+        for language in ["en", "fr"] { try tour(["crop", "text"], language: language) }
     }
 
     /// The path a new customer follows, without debug shortcuts, so it also runs in a Release build.
