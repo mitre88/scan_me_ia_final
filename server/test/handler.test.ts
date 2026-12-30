@@ -5,7 +5,7 @@ import type { ExtractedDocument } from "../lib/schema.js";
 
 const document: ExtractedDocument = {
   document_type: "receipt", language: "es", full_name: "Café Prueba", id_number: "A-1", date: "01/02/2026",
-  address: null, email: null, phone: null, notes: null,
+  address: null, email: null, phone: null, notes: null, raw_text: "Café Prueba",
 };
 const ok = (name: string) => ({ name, extract: vi.fn(async () => document) });
 const broken = (name: string) => ({ name, extract: vi.fn(async () => { throw new Error("secret document text"); }) });

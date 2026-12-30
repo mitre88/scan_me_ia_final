@@ -12,17 +12,17 @@ export interface Provider {
 const request = "Extract the data from this document.";
 
 export function anthropicProvider(): Provider {
-  const client = new Anthropic({ maxRetries: 0, timeout: 20_000 });
+  const client = new Anthropic({ maxRetries: 0, timeout: 28_000 });
   return {
     name: "anthropic",
     async extract(image, locale) {
       const response = await client.beta.messages.parse({
         model: process.env.ANTHROPIC_MODEL ?? "claude-opus-5-6",
-        max_tokens: 4096,
+        max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         system: instructions(locale),
-        output_config: { effort: "low", format: betaZodOutputFormat(DocumentSchema) },
+        output_config: { effort: "medium", format: betaZodOutputFormat(DocumentSchema) },
         messages: [
           {
             role: "user",
@@ -42,13 +42,13 @@ export function anthropicProvider(): Provider {
 }
 
 export function openAIProvider(): Provider {
-  const client = new OpenAI({ maxRetries: 0, timeout: 20_000 });
+  const client = new OpenAI({ maxRetries: 0, timeout: 28_000 });
   return {
     name: "openai",
     async extract(image, locale) {
       const response = await client.responses.parse({
         model: process.env.OPENAI_MODEL ?? "gpt-6.1-terra",
-        max_output_tokens: 4096,
+        max_output_tokens: 16000,
         store: false,
         reasoning: { effort: "low" },
         instructions: instructions(locale),

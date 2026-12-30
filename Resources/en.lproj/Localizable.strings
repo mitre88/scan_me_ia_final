@@ -55,6 +55,11 @@
 "result.value.document_type.invoice" = "Invoice";
 "result.value.document_type.receipt" = "Receipt";
 "result.value.document_type.identity" = "Identity document";
+"result.value.document_type.contract" = "Contract";
+"result.value.document_type.letter" = "Letter";
+"result.value.document_type.form" = "Form";
+"result.value.document_type.note" = "Note";
+"result.value.document_type.other" = "Other document";
 "result.value.document_type.unknown" = "Unknown";
 "export.title" = "Export";
 "export.ready" = "Files ready to share";

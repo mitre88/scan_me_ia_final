@@ -17,8 +17,8 @@ struct CloudClient {
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.waitsForConnectivity = false
-        configuration.timeoutIntervalForRequest = 45
-        configuration.timeoutIntervalForResource = 45
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 60
         return URLSession(configuration: configuration)
     }()
 

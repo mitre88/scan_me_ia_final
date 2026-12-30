@@ -151,9 +151,15 @@ enum ResultRegexFormatter {
                 return L10n.t("result.value.document_type.receipt")
             case "identity_document":
                 return L10n.t("result.value.document_type.identity")
+            case "contract", "letter", "form", "note", "other":
+                return L10n.t("result.value.document_type.\(normalized)")
             default:
                 return L10n.t("result.value.document_type.unknown")
             }
+        }
+        if key == "language" {
+            let locale = Locale(identifier: L10n.resolvedLanguageCode)
+            return locale.localizedString(forLanguageCode: value)?.capitalized(with: locale) ?? value
         }
         return value
     }
