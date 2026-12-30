@@ -36,7 +36,7 @@ enum ResultRegexFormatter {
 
     private static func parseJSONObject(from text: String) -> [String: Any]? {
         let candidate: String
-        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") {
+        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end {
             candidate = String(text[start ... end])
         } else {
             candidate = text
@@ -167,6 +167,7 @@ enum ResultRegexFormatter {
 
 extension PresentedScanResult {
     var transcription: String? { fields.first { $0.id == "raw_text" }?.value }
+    var plainText: String { transcription ?? copyText }
     var details: [PresentedResultField] { fields.filter { $0.id != "raw_text" } }
 }
 

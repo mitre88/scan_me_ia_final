@@ -6,7 +6,10 @@ extension RootView {
     @MainActor
     func startExtraction(allowCloud: Bool = true) {
         guard let img = cropped ?? image else { return }
-        let currentGeneration = scanSession.beginScan()
+        let currentGeneration = scanSession.beginScan { [loading = $isLoading, message = $error] in
+            loading.wrappedValue = false
+            message.wrappedValue = L10n.t("error.timeout")
+        }
         isLoading = true
         error = nil
         notice = nil

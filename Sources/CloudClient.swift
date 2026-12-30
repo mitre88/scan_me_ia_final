@@ -173,8 +173,8 @@ struct CloudClient: Sendable {
                 let timer = Task.detached(priority: .userInitiated) {
                     do {
                         try await Task.sleep(nanoseconds: clampedNs)
-                        worker.cancel()
                         box.resume(with: .failure(ClientError.receiptTimeout))
+                        worker.cancel()
                     } catch {
                         // Cancelled because worker or parent cancellation finished first.
                     }
@@ -223,7 +223,8 @@ struct CloudClient: Sendable {
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let document = object["document"] as? [String: Any],
                   document["document_type"] is String,
-                  document["raw_text"] is String,
+                  let text = document["raw_text"] as? String,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   JSONSerialization.isValidJSONObject(document),
                   let pretty = try? JSONSerialization.data(
                       withJSONObject: document,

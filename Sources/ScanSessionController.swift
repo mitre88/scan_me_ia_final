@@ -77,18 +77,19 @@ enum LocalDocumentExtractor {
         options: [.caseInsensitive]
     )
     private static let phoneRegex = try! NSRegularExpression(
-        pattern: #"\+?\d[\d\s().-]{7,}\d"#
+        pattern: #"(?:\b(?:t[ée]l(?:[ée]fono|[ée]phone)?|phone|mobile|celular|móvil)\b\.?[ \t]*:?[ \t]*|(?<!\S)(?=\+))(\+?\(?\d[\d \t().-]{6,24}\d)\b"#,
+        options: [.caseInsensitive]
     )
     private static let dateRegex = try! NSRegularExpression(
-        pattern: #"\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b"#
+        pattern: #"\b(?:(?:0?[1-9]|[12]\d|3[01])[/-](?:0?[1-9]|1[0-2])[/-](?:\d{2}|\d{4})|(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\d|3[01])[/-](?:\d{2}|\d{4})|\d{4}[/-](?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\d|3[01]))\b"#
     )
-    private static let compactIDRegex = try! NSRegularExpression(
-        pattern: #"[A-Z0-9]{6,20}"#,
+    private static let idRegex = try! NSRegularExpression(
+        pattern: #"(?:\b(?:id|dni|passport|pasaporte|passeport|documento|folio|rfc)\b[ \t]*[:#]?|^(?:número|numéro)[ \t]*:)[ \t]*([A-Z0-9][A-Z0-9-]{3,22}[A-Z0-9])\b(?![-/])"#,
         options: [.caseInsensitive]
     )
-    private static let wordIDRegex = try! NSRegularExpression(
-        pattern: #"\b[A-Z0-9]{7,20}\b"#,
-        options: [.caseInsensitive]
+    private static let nameRegex = try! NSRegularExpression(
+        pattern: #"^(?:nombre(?: completo)?|(?:full )?name|nom(?: complet)?)[ \t]*:[ \t]*([\p{L}\p{M}'’.-]+(?:[ \t]+[\p{L}\p{M}'’.-]+){1,6})$"#,
+        options: [.caseInsensitive, .anchorsMatchLines]
     )
 
     static func extractJSON(from image: UIImage, recognitionLanguages: [String]) async throws -> String {
@@ -97,25 +98,27 @@ enum LocalDocumentExtractor {
         try Task.checkCancellation()
 
         let task = Task.detached(priority: .userInitiated) { () throws -> String in
-            let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !cleaned.isEmpty else {
-                throw LocalExtractionError.noText
-            }
-            let payload: [String: Any] = [
-                "document_type": inferDocumentType(from: cleaned),
-                "language": inferLanguage(from: cleaned),
-                "raw_text": cleaned,
-                "fields": inferFields(from: cleaned),
-                "confidence": 0.58
-            ]
-            let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
-            return String(decoding: data, as: UTF8.self)
+            try documentJSON(from: text)
         }
         return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
             task.cancel()
         }
+    }
+
+    static func documentJSON(from text: String) throws -> String {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { throw LocalExtractionError.noText }
+        let payload: [String: Any] = [
+            "document_type": inferDocumentType(from: cleaned),
+            "language": jsonValue(inferLanguage(from: cleaned)),
+            "raw_text": cleaned,
+            "fields": inferFields(from: cleaned),
+            "confidence": 0.58
+        ]
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func recognizedText(from image: UIImage, recognitionLanguages: [String]) async throws -> String {
@@ -227,6 +230,9 @@ enum LocalDocumentExtractor {
 
     private static func inferDocumentType(from text: String) -> String {
         let lower = text.lowercased()
+        if lower.hasPrefix("contrato") || lower.hasPrefix("residential lease agreement") || lower.hasPrefix("contrat ") {
+            return "contract"
+        }
         if lower.contains("factura") || lower.contains("invoice") {
             return "invoice"
         }
@@ -239,17 +245,18 @@ enum LocalDocumentExtractor {
         return "unknown"
     }
 
-    private static func inferLanguage(from text: String) -> String {
-        let lower = text.lowercased()
-        let spanishSignals = [" el ", " la ", " de ", " para ", " factura ", " domicilio ", "identidad", "ñ"]
-        if spanishSignals.contains(where: { lower.contains($0) }) {
-            return "es"
-        }
-        let frenchSignals = [" le ", " la ", " de ", "bonjour", "adresse", "numéro", "identité"]
-        if frenchSignals.contains(where: { lower.contains($0) }) {
-            return "fr"
-        }
-        return "en"
+    private static func inferLanguage(from text: String) -> String? {
+        let words = Set(text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+        // "la" and "de" occur in both Spanish and French.
+        let signals = [
+            "es": ["el", "para", "factura", "domicilio", "identidad", "contrato", "precio", "nombre", "gracias"],
+            "fr": ["le", "bonjour", "adresse", "numéro", "identité", "facture", "vous", "merci", "prix"],
+            "en": ["the", "this", "invoice", "address", "receipt", "price", "thank", "name", "agreement"]
+        ]
+        let scores = signals.mapValues { words.intersection($0).count }
+        let best = scores.values.max() ?? 0
+        let matches = scores.filter { $0.value == best }
+        return best > 0 && matches.count == 1 ? matches.first?.key : nil
     }
 
     private static func inferFields(from text: String) -> [String: Any] {
@@ -257,11 +264,29 @@ enum LocalDocumentExtractor {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
         }.filter { !$0.isEmpty }
 
-        let fullName = lines.first(where: isLikelyPersonName)
+        let fullName = firstMatch(in: text, regex: nameRegex, group: 1)
         let email = firstMatch(in: text, regex: emailRegex)
-        let phone = firstMatch(in: text, regex: phoneRegex)
-        let date = firstMatch(in: text, regex: dateRegex)
-        let id = inferID(from: text, lines: lines)
+        // Skip account lines even if part of the identifier resembles a date or a phone.
+        let documentLines = lines.filter { line in
+            let words = line.lowercased().split(whereSeparator: { !$0.isLetter })
+            return !words.contains(where: { ["cuenta", "account", "compte", "clabe", "iban"].contains(String($0)) })
+        }
+        let phone = documentLines.lazy.compactMap { line -> String? in
+            guard let value = firstMatch(in: line, regex: phoneRegex, group: 1),
+                  (8...15).contains(value.filter(\.isNumber).count),
+                  firstMatch(in: value, regex: dateRegex) == nil else { return nil }
+            return value
+        }.first
+        let date = documentLines.lazy.compactMap { line -> String? in
+            let lower = line.lowercased()
+            guard !lower.contains("nacimiento"), !lower.contains("birth"), !lower.contains("naissance") else { return nil }
+            return firstMatch(in: line, regex: dateRegex)
+        }.first
+        let id = documentLines.lazy.compactMap { line -> String? in
+            guard let value = firstMatch(in: line, regex: idRegex, group: 1),
+                  value.contains(where: \.isNumber) else { return nil }
+            return value
+        }.first
         let address = lines.first(where: isLikelyAddress)
 
         return [
@@ -274,40 +299,16 @@ enum LocalDocumentExtractor {
         ]
     }
 
-    private static func inferID(from text: String, lines: [String]) -> String? {
-        let labeled = lines.first { line in
-            let lower = line.lowercased()
-            return lower.contains("dni") || lower.contains("id") || lower.contains("passport") || lower.contains("documento")
-        }
-        if let labeled {
-            let compact = labeled.replacingOccurrences(of: " ", with: "")
-            if let value = firstMatch(in: compact, regex: compactIDRegex) {
-                return value
-            }
-        }
-        return firstMatch(in: text, regex: wordIDRegex)
-    }
-
-    private static func isLikelyPersonName(_ line: String) -> Bool {
-        let words = line.split(separator: " ").map(String.init)
-        guard words.count >= 2, words.count <= 5 else { return false }
-        let letters = line.filter(\.isLetter).count
-        guard letters >= max(6, line.count / 2) else { return false }
-        let lower = line.lowercased()
-        let blocked = ["factura", "invoice", "address", "direccion", "domicilio", "telefono", "phone", "email"]
-        return !blocked.contains(where: { lower.contains($0) })
-    }
-
     private static func isLikelyAddress(_ line: String) -> Bool {
-        let lower = line.lowercased()
-        let markers = ["calle", "av", "avenida", "street", "st.", "road", "rd", "blvd", "boulevard", "suite", "piso", "cp", "zip"]
-        return markers.contains(where: { lower.contains($0) })
+        let words = line.lowercased().split(whereSeparator: { !$0.isLetter })
+        let markers = ["calle", "av", "avenida", "street", "st", "road", "rd", "blvd", "boulevard", "rue", "piso", "cp", "zip"]
+        return line.contains(where: \.isNumber) && words.contains { markers.contains(String($0)) }
     }
 
-    private static func firstMatch(in text: String, regex: NSRegularExpression) -> String? {
+    private static func firstMatch(in text: String, regex: NSRegularExpression, group: Int = 0) -> String? {
         let range = NSRange(text.startIndex ..< text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, options: [], range: range),
-              let swiftRange = Range(match.range, in: text) else {
+              let swiftRange = Range(match.range(at: group), in: text) else {
             return nil
         }
         return String(text[swiftRange])
@@ -352,7 +353,8 @@ final class ScanSessionController {
 
     private(set) var generation: UInt64 = 0
     private var activeTask: Task<Void, Never>?
-    private var activeTaskGeneration: UInt64 = 0
+    private var activeTaskGeneration: UInt64?
+    private var onExpiration: (@MainActor () -> Void)?
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
 
@@ -392,7 +394,7 @@ final class ScanSessionController {
         }
     }
 
-    func beginScan() -> UInt64 {
+    func beginScan(onExpiration: (@MainActor () -> Void)? = nil) -> UInt64 {
         activeTask?.cancel()
         activeTask = nil
         endBackgroundAssertion()
@@ -400,12 +402,13 @@ final class ScanSessionController {
         generation &+= 1
         let current = generation
         activeTaskGeneration = current
+        self.onExpiration = onExpiration
         beginBackgroundAssertion(for: current)
         return current
     }
 
     func registerTask(_ task: Task<Void, Never>, for targetGeneration: UInt64) {
-        guard generation == targetGeneration else {
+        guard activeTaskGeneration == targetGeneration else {
             task.cancel()
             return
         }
@@ -413,23 +416,34 @@ final class ScanSessionController {
     }
 
     func isCurrent(_ targetGeneration: UInt64) -> Bool {
-        generation == targetGeneration && !Task.isCancelled
+        activeTaskGeneration == targetGeneration && !Task.isCancelled
     }
 
     @discardableResult
     func finishScan(for targetGeneration: UInt64) -> Bool {
-        if activeTaskGeneration == targetGeneration {
-            activeTask = nil
-            endBackgroundAssertion()
-        }
-        return generation == targetGeneration
+        guard activeTaskGeneration == targetGeneration else { return false }
+        activeTaskGeneration = nil
+        onExpiration = nil
+        activeTask = nil
+        endBackgroundAssertion()
+        return true
     }
 
     func cancelActiveScan() {
         generation &+= 1
+        activeTaskGeneration = nil
+        onExpiration = nil
         activeTask?.cancel()
         activeTask = nil
         endBackgroundAssertion()
+    }
+
+    func expireScan(for targetGeneration: UInt64) {
+        // A queued expiration can arrive after a retry or a successful scan.
+        guard activeTaskGeneration == targetGeneration else { return }
+        let notify = onExpiration
+        cancelActiveScan()
+        notify?()
     }
 
     func executeExtraction(
@@ -516,12 +530,7 @@ final class ScanSessionController {
         let app = UIApplication.shared
         backgroundTaskID = app.beginBackgroundTask(withName: "com.mitre88.scanmeia.extract") { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.generation == targetGeneration {
-                    self.cancelActiveScan()
-                } else {
-                    self.endBackgroundAssertion()
-                }
+                self?.expireScan(for: targetGeneration)
             }
         }
     }

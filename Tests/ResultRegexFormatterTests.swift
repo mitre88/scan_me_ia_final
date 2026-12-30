@@ -15,6 +15,15 @@ struct ResultRegexFormatterTests {
 
     @Test func emptyInputHasNoFields() {
         #expect(ResultRegexFormatter.present(from: "  ").fields.isEmpty)
+        #expect(ResultRegexFormatter.present(from: "} texto {").plainText == "} texto {")
+    }
+
+    @Test func textExportDoesNotRepeatAmountsFromNotes() {
+        let json = #"{"raw_text":"TOTAL MXN 320.10","notes":"Total de MXN 320.10"}"#
+        let result = ResultRegexFormatter.present(from: json)
+        #expect(result.plainText == "TOTAL MXN 320.10")
+        #expect(ExportSnapshot(image: nil, json: json).copyText == result.plainText)
+        #expect(ExportSnapshot(image: nil, json: #"{"date":"2026"}"#).copyText.contains("2026"))
     }
 }
 

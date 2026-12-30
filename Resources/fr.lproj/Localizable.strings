@@ -14,12 +14,12 @@
 "privacy.sheet.subtitle" = "Choisissez comment vos documents sont traités avant d’utiliser l’extraction cloud.";
 "privacy.sheet.consent_title" = "Consentement requis";
 "privacy.sheet.data_title" = "Données envoyées";
-"privacy.sheet.data_body" = "Si vous autorisez le traitement cloud, chaque numérisation envoie l’image du document, qui peut contenir des données personnelles, et un justificatif de téléchargement signé par Apple.";
+"privacy.sheet.data_body" = "Chaque numérisation dans le cloud envoie l’image, qui peut contenir des données personnelles, la langue de l’app et un justificatif signé par Apple pour vérifier le téléchargement et limiter les abus.";
 "privacy.sheet.provider_title" = "Destinataires des données";
-"privacy.sheet.provider_body" = "Notre serveur sur Vercel reçoit l’image et l’envoie à OpenAI ou Anthropic, qui extraient les données. Nous ne la conservons pas.";
+"privacy.sheet.provider_body" = "Notre serveur sur Vercel envoie l’image à Anthropic et, en cas d’échec, peut l’envoyer à OpenAI. Notre serveur ne conserve pas l’image. Ces prestataires peuvent la conserver temporairement pour des raisons de sécurité.";
 "privacy.sheet.policy_note" = "Le mode cloud est facultatif. Le mode local conserve le traitement sur votre appareil.";
 "privacy.sheet.policy_link" = "Lire la politique de confidentialité";
-"privacy.sheet.consent_note" = "En touchant Autoriser et continuer, vous consentez à l’envoi de ce document pour une extraction cloud.";
+"privacy.sheet.consent_note" = "En choisissant Autoriser et continuer, vous acceptez l’envoi de chaque document numérisé jusqu’à ce que vous changiez de mode dans Confidentialité.";
 "privacy.sheet.allow" = "Autoriser et continuer";
 "privacy.sheet.local" = "Continuer en local";
 "privacy.cancel" = "Pas maintenant";

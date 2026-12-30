@@ -1,9 +1,26 @@
 import SwiftUI
 import UIKit
 
+/// The picker dismisses before decoding finishes. Only the latest selection may update the editor.
+@MainActor
+final class PhotoSelection {
+    private var generation: UInt64 = 0
+
+    func invalidate() { generation &+= 1 }
+
+    func handler(_ deliver: @escaping @MainActor (UIImage?) -> Void) -> @MainActor (UIImage?) -> Void {
+        let request = generation
+        return { [weak self] image in
+            guard let self, self.generation == request else { return }
+            self.invalidate()
+            deliver(image)
+        }
+    }
+}
+
 struct ImagePicker: UIViewControllerRepresentable {
     let sourceType: UIImagePickerController.SourceType
-    let onImage: (UIImage) -> Void
+    let onImage: @MainActor (UIImage?) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
@@ -41,10 +58,10 @@ struct ImagePicker: UIViewControllerRepresentable {
                             return downsampled
                         }
                         guard let original else { return nil }
-                        return DocumentImagePipeline.normalizeForIntake(original) ?? original
+                        return DocumentImagePipeline.normalizeForIntake(original)
                     }
                 }.value
-                if let prepared { callback(prepared) }
+                callback(prepared)
             }
         }
 

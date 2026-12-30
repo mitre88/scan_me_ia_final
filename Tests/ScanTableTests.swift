@@ -43,6 +43,9 @@ struct ScanTableTests {
     func namesValuesOnlyWhenTheFirstRowIsAHeader() {
         #expect(ScanTable.header(of: Self.rows) == Self.rows[0])
         #expect(ScanTable.header(of: [["Renta", "8750"], ["Agua", "300"]]) == nil)
+        #expect(ScanTable.header(of: [["María", "Xalapa"], ["Alicia", "Puebla"]]) == nil)
+        #expect(ScanTable.header(of: [["Cable", "Rojo"], ["Lote 1"]]) == nil)
+        #expect(ScanTable.line(Self.rows[1], column: 0, header: Self.rows[0]) == "Producto: Leche entera 1 L")
         #expect(ScanTable.line(Self.rows[1], column: 2, header: Self.rows[0]) == "Precio: 28.50")
         #expect(ScanTable.line(["Renta", "8750"], column: 1, header: nil) == "8750")
     }

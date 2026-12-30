@@ -14,12 +14,12 @@
 "privacy.sheet.subtitle" = "Choose how your documents are processed before using cloud extraction.";
 "privacy.sheet.consent_title" = "Consent required";
 "privacy.sheet.data_title" = "Data sent";
-"privacy.sheet.data_body" = "If you allow cloud processing, each scan sends the document image, which can contain personal information, and a download receipt signed by Apple.";
+"privacy.sheet.data_body" = "Each cloud scan sends the image, which may contain personal data, the app language and a receipt signed by Apple to verify the download and limit abuse.";
 "privacy.sheet.provider_title" = "Who receives the data";
-"privacy.sheet.provider_body" = "Our server on Vercel receives the image and sends it to OpenAI or Anthropic, which extract the data. We do not store it.";
+"privacy.sheet.provider_body" = "Our server on Vercel sends the image to Anthropic. If that fails, it may send it to OpenAI. Our server does not store the image. These providers may keep it for a limited time for security.";
 "privacy.sheet.policy_note" = "Cloud mode is optional. Local mode keeps processing on your device.";
 "privacy.sheet.policy_link" = "Read the privacy policy";
-"privacy.sheet.consent_note" = "By tapping Allow and continue, you consent to send this document for cloud extraction.";
+"privacy.sheet.consent_note" = "If you select Allow and continue, you agree to send each document you scan until you change the mode in Privacy.";
 "privacy.sheet.allow" = "Allow and continue";
 "privacy.sheet.local" = "Continue local only";
 "privacy.cancel" = "Not now";

@@ -21,6 +21,7 @@ struct RootView: View {
     @State var cropped: UIImage?
     @State private var showingCamera = false
     @State private var showingLibrary = false
+    @State private var photoSelection = PhotoSelection()
     @State private var showingCloudConsent = false
     @State private var pendingExtractionAfterConsent = false
     @State var extractedJSON: String = ""
@@ -108,10 +109,10 @@ struct RootView: View {
                 Button(L10n.t("action.cancel"), role: .cancel) {}
             }
             .sheet(isPresented: $showingCamera) {
-                ImagePicker(sourceType: .camera) { replaceDocument($0) }
+                ImagePicker(sourceType: .camera, onImage: photoSelection.handler(receivePhoto))
             }
             .sheet(isPresented: $showingLibrary) {
-                ImagePicker(sourceType: .photoLibrary) { replaceDocument($0) }
+                ImagePicker(sourceType: .photoLibrary, onImage: photoSelection.handler(receivePhoto))
             }
             .sheet(isPresented: $showingCloudConsent, onDismiss: {
                 pendingExtractionAfterConsent = false
@@ -181,8 +182,9 @@ struct RootView: View {
             layout {
                 PlaceholderCard()
                 VStack(spacing: 12) {
+                    if let error { failure(error) }
                     if isCameraAvailable {
-                        Button { showingCamera = true } label: {
+                        Button { openPicker(camera: true) } label: {
                             Label(L10n.t("start.camera"), systemImage: "camera.fill")
                                 .frame(maxWidth: .infinity)
                         }
@@ -205,7 +207,7 @@ struct RootView: View {
     }
 
     private var library: some View {
-        Button { showingLibrary = true } label: {
+        Button { openPicker(camera: false) } label: {
             Label(L10n.t("start.library"), systemImage: "photo.on.rectangle")
                 .frame(maxWidth: .infinity)
         }
@@ -315,7 +317,7 @@ struct RootView: View {
         return ScanReader(result: result, image: image, wide: wide, notice: notice)
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    UIPasteboard.general.string = result.transcription ?? result.copyText
+                    UIPasteboard.general.string = result.plainText
                     didCopy = true
                     UIAccessibility.post(notification: .announcement, argument: L10n.t("result.copied"))
                 } label: {
@@ -391,7 +393,22 @@ struct RootView: View {
         }
     }
 
+    private func openPicker(camera: Bool) {
+        photoSelection.invalidate()
+        error = nil
+        if camera { showingCamera = true } else { showingLibrary = true }
+    }
+
+    private func receivePhoto(_ document: UIImage?) {
+        guard let document else {
+            error = L10n.t("error.api.invalid_image")
+            return
+        }
+        replaceDocument(document)
+    }
+
     private func replaceDocument(_ document: UIImage?) {
+        photoSelection.invalidate()
         cancelExtraction()
         Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
         selection = CropGeometry.whole

@@ -247,11 +247,29 @@ struct PerformanceAndStabilityTests {
         try await Task.sleep(nanoseconds: 30_000_000)
         #expect(FileManager.default.fileExists(atPath: pdfURL1.path))
 
+        // Simulate a destination keeping its own copy before the scanner discards the source.
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        try FileManager.default.copyItem(at: pdfURL1, to: saved)
+        defer { try? FileManager.default.removeItem(at: saved) }
+
         // Resetting to empty snapshot deletes all temporary files immediately.
         let emptySnapshot = ExportSnapshot(image: nil, json: "")
         await ExportArtifactStore.shared.invalidateIfDifferent(from: emptySnapshot.token)
         #expect(countScanMeIATempArtifacts() == 0)
         #expect(!FileManager.default.fileExists(atPath: pdfURL1.path))
+
+        // Parse and render the saved page. A PDF prefix alone cannot detect a blank or inverted scan.
+        let pdf = try #require(CGPDFDocument(saved as CFURL))
+        #expect(pdf.numberOfPages == 1)
+        let page = try #require(pdf.page(at: 1))
+        #expect(page.getBoxRect(.mediaBox).size == CGSize(width: 600, height: 800))
+        let raster = try #require(CGContext(data: nil, width: 600, height: 800, bitsPerComponent: 8,
+                                            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        raster.drawPDFPage(page)
+        let rendered = try #require(raster.makeImage())
+        #expect(pixelBrightness(in: rendered, x: 60, y: 80) < 80)
+        #expect(pixelBrightness(in: rendered, x: 540, y: 720) > 180)
     }
 
     @Test
@@ -382,6 +400,9 @@ struct PerformanceAndStabilityTests {
             Data("<html>502 Bad Gateway</html>".utf8),
             Data(#"{"document":{}}"#.utf8),
             Data(#"{"document":{"document_type":123,"raw_text":null}}"#.utf8),
+            Data(#"{"document":{"document_type":"receipt","raw_text":null}}"#.utf8),
+            Data(#"{"document":{"document_type":"receipt","raw_text":""}}"#.utf8),
+            Data(#"{"document":{"document_type":"receipt","raw_text":" \n\t "}}"#.utf8),
             Data(repeating: 0x41, count: 2_100_000)
         ]
         for (idx, body) in malformedBodies.enumerated() {
@@ -468,6 +489,95 @@ struct PerformanceAndStabilityTests {
     }
 
     // MARK: - Suspect 6: Cancellation & Late Results Must Never Overwrite State
+
+    @Test @MainActor
+    func onlyTheCurrentBackgroundExpirationCanInterruptAScan() {
+        let controller = ScanSessionController()
+        let expirations = CallCounter()
+        let first = controller.beginScan { expirations.record() }
+        let current = controller.beginScan { expirations.record() }
+        let worker = Task<Void, Never> { @MainActor in }
+        controller.registerTask(worker, for: current)
+        controller.expireScan(for: first)
+        #expect(!worker.isCancelled)
+        #expect(expirations.value == 0)
+        controller.expireScan(for: current)
+        controller.expireScan(for: current)
+        #expect(worker.isCancelled)
+        #expect(expirations.value == 1)
+        #expect(!controller.finishScan(for: current))
+
+        let retry = controller.beginScan { expirations.record() }
+        #expect(controller.finishScan(for: retry))
+        controller.expireScan(for: retry)
+        #expect(expirations.value == 1)
+    }
+
+    @Test @MainActor
+    func latePhotoOrDecodeFailureCannotReplaceANewerSelection() throws {
+        let selection = PhotoSelection()
+        var received: [UIImage?] = []
+        let older = selection.handler { received.append($0) }
+        selection.invalidate()
+        let newer = selection.handler { received.append($0) }
+        let image = makeSyntheticImage(width: 10, height: 10)
+        newer(image)
+        older(nil)
+        older(UIImage())
+        try #require(received.count == 1)
+        #expect(received[0] === image)
+        let failed = selection.handler { received.append($0) }
+        failed(nil)
+        try #require(received.count == 2)
+        #expect(received[1] == nil)
+    }
+
+    @Test @MainActor
+    func localOnlyNeverRequestsProofOrContactsTheCloud() async {
+        let controller = ScanSessionController()
+        let proofRequests = CallCounter()
+        let networkRequests = CallCounter()
+        StubURLProtocol.register(id: "local-only") { _ in
+            networkRequests.record()
+            return .init(statusCode: 500, headers: [:], body: Data(), error: nil, delayNanoseconds: 0)
+        }
+        defer { StubURLProtocol.unregister(id: "local-only") }
+        let client = CloudClient(session: makeStubSession(), endpoint: URL(string: "https://stub.scanmeia.test/local-only")!,
+                                 tokenProvider: { proofRequests.record(); return "dummy" })
+        let generation = controller.beginScan()
+        defer { controller.finishScan(for: generation) }
+        let result = await controller.executeExtraction(
+            image: makeSyntheticImage(width: 80, height: 80), allowCloud: false, generation: generation,
+            cloudClient: client, localExtractor: { _, _ in "local" }
+        )
+        #expect(result == .localSuccess(json: "local", showFallbackNotice: false))
+        #expect(proofRequests.value == 0)
+        #expect(networkRequests.value == 0)
+    }
+
+    @Test
+    func localFieldsRequireEvidenceAndPreserveTheTranscript() throws {
+        let contract = "CONTRATO DE ARRENDAMIENTO\nCUARTA. La cantidad abonada a la cuenta 0123456789.\nCuenta: 10-11-2026"
+        let ticket = "Café molido 454 g | 1 | 189.00 | 189.00"
+        for text in [contract, ticket, "RESIDENTIAL LEASE AGREEMENT\nAccount 1234567890"] {
+            let result = ResultRegexFormatter.present(from: try LocalDocumentExtractor.documentJSON(from: text))
+            #expect(result.transcription == text)
+            let suspect = result.fields.filter { ["full_name", "id_number", "phone", "date"].contains($0.id) }
+            #expect(suspect.isEmpty)
+        }
+
+        let letter = try LocalDocumentExtractor.documentJSON(from: "Bonjour de Paris\nObjet : relance de la facture")
+        let object = try JSONSerialization.jsonObject(with: Data(letter.utf8)) as? [String: Any]
+        #expect((object?["language"] as? String) == "fr")
+
+        let labeled = "Nombre completo: Lucía Muestra Ejemplo\nFolio: SOL-2026-0193\nTeléfono: 228 555 0136\nFecha de nacimiento: 03/03/1990\nFecha: 03/12/2026"
+        let result = ResultRegexFormatter.present(from: try LocalDocumentExtractor.documentJSON(from: labeled))
+        let values = Dictionary(uniqueKeysWithValues: result.fields.map { ($0.id, $0.value) })
+        #expect(values["full_name"] == "Lucía Muestra Ejemplo")
+        #expect(values["id_number"] == "SOL-2026-0193")
+        #expect(values["phone"] == "228 555 0136")
+        #expect(values["date"] == "03/12/2026")
+    }
 
     @Test @MainActor
     func scanSessionCancelsCleanlyAndRejectsStaleLateResults() async throws {

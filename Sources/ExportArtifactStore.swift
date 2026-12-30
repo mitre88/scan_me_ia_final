@@ -117,7 +117,7 @@ struct ExportSnapshot: Sendable {
         }
         memoLock.unlock()
 
-        let computed = ResultRegexFormatter.present(from: trimmedJSON).copyText
+        let computed = ResultRegexFormatter.present(from: trimmedJSON).plainText
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         memoLock.lock()
@@ -126,6 +126,14 @@ struct ExportSnapshot: Sendable {
         lastCopyText = computed
         memoLock.unlock()
         return computed
+    }
+
+    static func clearMemoizedText() {
+        memoLock.lock()
+        defer { memoLock.unlock() }
+        lastRawJSON = ""
+        lastLanguage = ""
+        lastCopyText = ""
     }
 }
 
@@ -211,6 +219,7 @@ actor ExportArtifactStore {
 
     func evictInMemoryCache() {
         cachedFilteredCGImage = nil
+        ExportSnapshot.clearMemoizedText()
     }
 
     func performLaunchCleanup() {
@@ -276,6 +285,7 @@ actor ExportArtifactStore {
     }
 
     private func removeAllArtifactsSync() {
+        ExportSnapshot.clearMemoizedText()
         removeCurrentResultArtifacts()
         currentToken = nil
         sweepTemporaryDirectory()
