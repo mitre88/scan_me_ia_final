@@ -74,3 +74,23 @@
 "error.generic" = "L’extraction n’a pas pu être terminée. Réessayez.";
 "error.api.invalid_image" = "L’image sélectionnée n’a pas pu être traitée.";
 "notice.local_fallback" = "Le cloud est indisponible pour le moment. Ce résultat a été lu sur votre iPhone et peut être moins précis.";
+
+"language.name.es" = "Español";
+"language.name.en" = "English";
+"language.name.fr" = "Français";
+"settings.title" = "Langue et confidentialité";
+"start.hint" = "Ajustez les bords, lisez le texte et partagez le document.";
+"start.camera" = "Prendre une photo";
+"start.library" = "Choisir une photo";
+"crop.hint" = "Faites glisser les coins pour recadrer ou déplacez le cadre avec un doigt.";
+"crop.left" = "Bord gauche";
+"crop.right" = "Bord droit";
+"crop.top" = "Bord supérieur";
+"crop.bottom" = "Bord inférieur";
+"result.details" = "Image et détails";
+"result.image" = "Document numérisé";
+"scan.new" = "Nouveau scan";
+"scan.discard" = "Supprimer ce document et lancer un nouveau scan ?";
+"action.close" = "Fermer";
+"action.retry" = "Réessayer";
+"loading.hint" = "Lecture du texte et identification des champs. Cela peut prendre quelques secondes.";

@@ -14,33 +14,21 @@ struct ExportPanel: View {
     private var pngURL: URL? { makePNGURL() }
     private var jsonURL: URL? { makeJSONURL() }
     private var txtURL: URL? { makeTXTURL() }
-    private var hasExportableData: Bool { pdfURL != nil || pngURL != nil || jsonURL != nil || txtURL != nil }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.t("export.title"))
-                        .font(.system(.headline, design: .default).weight(.semibold))
-                    Text(hasExportableData ? L10n.t("export.ready") : L10n.t("export.empty"))
-                        .font(.system(.caption, design: .default))
-                        .foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-            }
-
-            HStack(spacing: 10) {
+        let columns = Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2)
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 12) {
                 exportButton(title: L10n.t("export.pdf"), icon: "doc.richtext", url: pdfURL)
                 exportButton(title: L10n.t("export.png"), icon: "photo", url: pngURL)
-                exportButton(title: L10n.t("export.json"), icon: "curlybraces", url: jsonURL)
-                exportButton(title: L10n.t("export.txt"), icon: "doc.plaintext", url: txtURL)
+                if !json.isEmpty {
+                    exportButton(title: L10n.t("export.txt"), icon: "doc.plaintext", url: txtURL)
+                    exportButton(title: L10n.t("export.json"), icon: "curlybraces", url: jsonURL)
+                }
             }
+            .padding(20)
         }
-        .padding(16)
-        .scanCard(cornerRadius: 22)
     }
 
     @ViewBuilder
@@ -56,23 +44,11 @@ struct ExportPanel: View {
     }
 
     private func exportLabel(title: String, icon: String, isEnabled: Bool) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
-            Text(title)
-                .font(.system(size: 12, weight: .semibold, design: .default))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isEnabled ? Color.white : Color.white.opacity(0.72))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Theme.border, lineWidth: 1)
-        )
-        .foregroundStyle(isEnabled ? Theme.ink : Theme.muted)
+        Label(title, systemImage: icon)
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 68)
+            .scanCard(cornerRadius: 14)
+            .foregroundStyle(isEnabled ? Theme.ink : Theme.muted)
     }
 
     private func makePNGURL() -> URL? {
