@@ -51,9 +51,151 @@ describe("extract", () => {
 
   it.each([
     ["not json"], [{}], [{ ...valid, image: "" }], [{ ...valid, image: "no base64!" }],
+    [{ ...valid, image: "abc" }], [{ ...valid, image: "ab===" }],
     [{ ...valid, media_type: "image/svg+xml" }], [{ ...valid, image: "A".repeat(4_200_004) }],
   ])("rejects bad bodies %#", async (body) => {
-    expect((await call({}, body)).status).toBe(400);
+    const provider = ok("first");
+    expect((await call({ providers: [provider] }, body)).status).toBe(400);
+    expect(provider.extract).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized content-length and streams over 4.5 MB without calling providers", async () => {
+    const provider = ok("first");
+    const response = await call(
+      { providers: [provider] },
+      valid,
+      { Authorization: "Bearer good", "Content-Length": "5000000" },
+    );
+    expect(response.status).toBe(400);
+    expect(provider.extract).not.toHaveBeenCalled();
+  });
+
+  it("uses 30 s for the primary and gives the fallback the rest of the 52 s by default", async () => {
+    vi.useFakeTimers();
+    try {
+      let primaryAbortedAtMs = -1;
+      let fallbackAbortedAtMs = -1;
+      const startedAt = Date.now();
+
+      const hungPrimary = {
+        name: "anthropic",
+        extract: vi.fn((_img, _loc, signal?: AbortSignal) => new Promise<ExtractedDocument>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            primaryAbortedAtMs = Date.now() - startedAt;
+            reject(new Error("primary timed out"));
+          }, { once: true });
+        })),
+      };
+      const hungFallback = {
+        name: "openai",
+        extract: vi.fn((_img, _loc, signal?: AbortSignal) => new Promise<ExtractedDocument>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            fallbackAbortedAtMs = Date.now() - startedAt;
+            reject(new Error("fallback timed out"));
+          }, { once: true });
+        })),
+      };
+
+      const pending = call({ providers: [hungPrimary, hungFallback] });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(primaryAbortedAtMs).toBe(-1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(primaryAbortedAtMs).toBe(30_000);
+      expect(hungFallback.extract).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(21_999);
+      expect(fallbackAbortedAtMs).toBe(-1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      const response = await pending;
+      expect(fallbackAbortedAtMs).toBe(52_000);
+      expect(response.status).toBe(502);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reserves time budget for the fallback provider when the primary hangs", async () => {
+    let primaryAborted = false;
+    const hungPrimary = {
+      name: "anthropic",
+      extract: vi.fn((_img, _loc, signal?: AbortSignal) => new Promise<ExtractedDocument>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => {
+          primaryAborted = true;
+          reject(new Error("aborted"));
+        }, { once: true });
+      })),
+    };
+    const fallback = ok("openai");
+
+    const started = Date.now();
+    const response = await call({
+      providers: [hungPrimary, fallback],
+      budget: { totalMs: 156, primaryCapMs: 90, fallbackReserveMs: 45 },
+    });
+    const elapsed = Date.now() - started;
+
+    expect(response.status).toBe(200);
+    expect(primaryAborted).toBe(true);
+    expect(fallback.extract).toHaveBeenCalledOnce();
+    expect(elapsed).toBeLessThan(150);
+  });
+
+  it("enforces total deadline when all providers hang", async () => {
+    const signals: AbortSignal[] = [];
+    const hung = (name: string) => ({
+      name,
+      extract: vi.fn((_img, _loc, signal?: AbortSignal) => {
+        if (signal) signals.push(signal);
+        return new Promise<ExtractedDocument>(() => {});
+      }),
+    });
+
+    const started = Date.now();
+    const response = await call({
+      providers: [hung("anthropic"), hung("openai")],
+      budget: { totalMs: 140, primaryCapMs: 60, fallbackReserveMs: 60 },
+    });
+    const elapsed = Date.now() - started;
+
+    expect(response.status).toBe(502);
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(elapsed).toBeLessThan(220);
+  });
+
+  it("does not invoke fallback provider after client disconnects", async () => {
+    const ac = new AbortController();
+    const first = {
+      name: "anthropic",
+      extract: vi.fn(async () => {
+        ac.abort();
+        throw new Error("client disconnected");
+      }),
+    };
+    const second = ok("openai");
+    const handler = createHandler({
+      identifyCaller: async () => "caller",
+      isRateLimited: async () => false,
+      providers: [first, second],
+    });
+    const response = await handler(new Request("https://example.test/api/extract", {
+      method: "POST",
+      headers: { Authorization: "Bearer good" },
+      body: JSON.stringify(valid),
+      signal: ac.signal,
+    }));
+
+    expect(response.status).toBe(502);
+    expect(second.extract).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized authorization headers quickly", async () => {
+    const provider = ok("first");
+    const hugeAuth = { Authorization: `Bearer ${"A".repeat(40_000)}` };
+    expect((await call({ providers: [provider] }, valid, hugeAuth)).status).toBe(401);
+    expect(provider.extract).not.toHaveBeenCalled();
+    expect(await identifyCaller("A".repeat(40_000))).toBeNull();
   });
 
   it("falls back to the second provider", async () => {

@@ -31,6 +31,7 @@ struct RootView: View {
     @State private var showingExport = false
     @State private var confirmingReset = false
     @State private var didCopy = false
+    @State var scanSession = ScanSessionController()
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var hasResult: Bool { !extractedJSON.isEmpty }
@@ -133,7 +134,7 @@ struct RootView: View {
                 #if DEBUG
                 if image == nil,
                    let path = UserDefaults.standard.string(forKey: "SCAN_SAMPLE_IMAGE"),
-                   let sample = UIImage(contentsOfFile: path) {
+                   let sample = DocumentImagePipeline.loadDownsampledImage(from: URL(fileURLWithPath: path)) {
                     replaceDocument(sample)
                     // Preview slow and failure states without making a network request.
                     let options = UserDefaults.standard
@@ -290,14 +291,21 @@ struct RootView: View {
     private func waiting(height: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 16) {
-                ProgressView().controlSize(.large)
-                Text(L10n.t("loading.title")).font(.title2.bold())
-                Text(L10n.t("loading.hint")).foregroundStyle(Theme.muted)
+                VStack(spacing: 16) {
+                    ProgressView().controlSize(.large)
+                    Text(L10n.t("loading.title")).font(.title2.bold())
+                    Text(L10n.t("loading.hint")).foregroundStyle(Theme.muted)
+                }
+                .accessibilityElement(children: .combine)
+                Button { cancelExtraction() } label: {
+                    Text(L10n.t("privacy.cancel")).frame(maxWidth: 220)
+                }
+                .buttonStyle(SecondarySoftButtonStyle())
+                .padding(.top, 8)
             }
             .multilineTextAlignment(.center)
             .padding(24)
             .frame(maxWidth: .infinity, minHeight: height)
-            .accessibilityElement(children: .combine)
         }
         .onAppear { UIAccessibility.post(notification: .screenChanged, argument: L10n.t("loading.title")) }
     }
@@ -384,6 +392,8 @@ struct RootView: View {
     }
 
     private func replaceDocument(_ document: UIImage?) {
+        cancelExtraction()
+        Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
         selection = CropGeometry.whole
         image = document
         cropped = nil
@@ -406,9 +416,9 @@ struct RootView: View {
         guard cropped != nil, !isLoading else { return }
         switch cloudConsent {
         case .cloudAllowed:
-            Task { await extract(allowCloud: true) }
+            startExtraction(allowCloud: true)
         case .localOnly:
-            Task { await extract(allowCloud: false) }
+            startExtraction(allowCloud: false)
         case .undecided:
             presentCloudConsent(triggeredByExtraction: true)
         }
@@ -425,7 +435,7 @@ struct RootView: View {
         showingCloudConsent = false
 
         guard shouldContinue else { return }
-        Task { await extract(allowCloud: isCloudProcessingEnabled) }
+        startExtraction(allowCloud: isCloudProcessingEnabled)
     }
 
     private func setCloudConsent(_ consent: CloudConsent) {
