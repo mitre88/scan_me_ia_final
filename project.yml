@@ -7,14 +7,14 @@ options:
 settings:
   base:
     DEVELOPMENT_LANGUAGE: en
-    MARKETING_VERSION: 1.0
-    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 4
     SWIFT_VERSION: 6.0
     PRODUCT_BUNDLE_IDENTIFIER: com.mitre88.scanmeia
     PRODUCT_NAME: ScanMeIA
     CODE_SIGN_STYLE: Automatic
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    TARGETED_DEVICE_FAMILY: "1,2"
+    TARGETED_DEVICE_FAMILY: "1"
     SUPPORTS_MACCATALYST: NO
     INFOPLIST_KEY_CFBundleDisplayName: Scan Me IA
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -35,8 +35,8 @@ targets:
     platform: iOS
     sources:
       - path: Sources
-    resources:
       - path: Resources
+        buildPhase: resources
     settings:
       base:
         SWIFTUI_PREVIEW_DEVICE: iPhone 16
@@ -44,6 +44,8 @@ targets:
       path: ScanMeIA-Info.plist
       properties:
         CFBundleDevelopmentRegion: $(DEVELOPMENT_LANGUAGE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: $(INFOPLIST_KEY_CFBundleDisplayName)
         UIApplicationSceneManifest: {}
         UILaunchScreen: {}
@@ -51,11 +53,6 @@ targets:
         UIRequiresFullScreen: $(INFOPLIST_KEY_UIRequiresFullScreen)
         UISupportedInterfaceOrientations~iphone:
           - $(INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone)
-        UISupportedInterfaceOrientations~ipad:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationPortraitUpsideDown
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         LSApplicationCategoryType: $(INFOPLIST_KEY_LSApplicationCategoryType)
         NSCameraUsageDescription: $(INFOPLIST_KEY_NSCameraUsageDescription)
         NSPhotoLibraryUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryUsageDescription)
