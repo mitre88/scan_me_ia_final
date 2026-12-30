@@ -17,3 +17,23 @@ struct ResultRegexFormatterTests {
         #expect(ResultRegexFormatter.present(from: "  ").fields.isEmpty)
     }
 }
+
+struct ReadingBlockTests {
+    @Test func separatesTablesWithoutLosingParagraphsOrEmptyCells() {
+        let input = "A|B\r\n\r\nCabecera\nCafé | 2 | $5\nPan |  | $3\nTotal\nIVA | $1"
+        #expect(ReadingBlock.parse(input) == [
+            .text("A|B\n\nCabecera"),
+            .table([["Café", "2", "$5"], ["Pan", "", "$3"]]),
+            .text("Total"), .table([["IVA", "$1"]])
+        ])
+    }
+
+    @Test func readingAndCopyingKeepTheOriginalText() {
+        let result = ResultRegexFormatter.present(from: #"{"fields":{"date":"2026"},"raw_text":"A | B\n1 | 2"}"#)
+        #expect(result.transcription == "A | B\n1 | 2")
+        #expect(result.details.map(\.id) == ["date"])
+        #expect(result.copyText.contains("A | B\n1 | 2"))
+        #expect(ResultRegexFormatter.present(from: "Plain text").transcription == "Plain text")
+        #expect(ResultRegexFormatter.present(from: #"{"date":"2026"}"#).transcription == nil)
+    }
+}

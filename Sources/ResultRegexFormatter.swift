@@ -164,3 +164,45 @@ enum ResultRegexFormatter {
         return value
     }
 }
+
+extension PresentedScanResult {
+    var transcription: String? { fields.first { $0.id == "raw_text" }?.value }
+    var details: [PresentedResultField] { fields.filter { $0.id != "raw_text" } }
+}
+
+enum ReadingBlock: Equatable {
+    case text(String)
+    case table([[String]])
+
+    /// Keep prose, blank lines and empty cells. Only the server's spaced
+    /// delimiter denotes a column, so expressions like A|B remain intact.
+    static func parse(_ text: String) -> [ReadingBlock] {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var blocks: [ReadingBlock] = []
+        var prose: [String] = []
+        var rows: [[String]] = []
+        func finishText() {
+            guard !prose.isEmpty else { return }
+            blocks.append(.text(prose.joined(separator: "\n")))
+            prose.removeAll()
+        }
+        func finishTable() {
+            guard !rows.isEmpty else { return }
+            blocks.append(.table(rows))
+            rows.removeAll()
+        }
+        for line in lines {
+            let cells = line.components(separatedBy: " | ")
+            if cells.count > 1 {
+                finishText()
+                rows.append(cells.map { $0.trimmingCharacters(in: .whitespaces) })
+            } else {
+                finishTable()
+                prose.append(line)
+            }
+        }
+        finishText()
+        finishTable()
+        return blocks
+    }
+}
