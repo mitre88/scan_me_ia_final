@@ -24,7 +24,7 @@ struct CloudClient {
 
     private static var endpoint: URL {
         #if DEBUG
-        if let override = ProcessInfo.processInfo.environment["SCAN_API_URL"], let url = URL(string: override) {
+        if let override = UserDefaults.standard.string(forKey: "SCAN_API_URL"), let url = URL(string: override) {
             return url
         }
         #endif
@@ -69,7 +69,7 @@ struct CloudClient {
     /// The app transaction is signed by Apple, so the server can check that the call comes from a real copy of the app.
     private static func accessToken() async throws -> String {
         #if DEBUG
-        if let token = ProcessInfo.processInfo.environment["SCAN_DEV_TOKEN"] {
+        if let token = UserDefaults.standard.string(forKey: "SCAN_DEV_TOKEN") {
             return token
         }
         #endif

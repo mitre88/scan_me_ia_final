@@ -55,3 +55,18 @@ targets:
         NSPhotoLibraryUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryUsageDescription)
         NSPhotoLibraryAddUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription)
         ITSAppUsesNonExemptEncryption: false
+    scheme:
+      testTargets:
+        - ScanMeIATests
+  ScanMeIATests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: ScanMeIA
+    settings:
+      base:
+        PRODUCT_NAME: ScanMeIATests
+        PRODUCT_BUNDLE_IDENTIFIER: com.mitre88.scanmeia.tests
+        GENERATE_INFOPLIST_FILE: YES

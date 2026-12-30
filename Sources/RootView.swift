@@ -135,6 +135,13 @@ struct RootView: View {
             .onAppear {
                 showContent = true
                 L10n.setPreferredLanguage(appLanguage)
+                #if DEBUG
+                if image == nil,
+                   let path = UserDefaults.standard.string(forKey: "SCAN_SAMPLE_IMAGE"),
+                   let sample = UIImage(contentsOfFile: path) {
+                    applyNewImage(sample)
+                }
+                #endif
             }
             .onChange(of: appLanguage) { _, newValue in
                 L10n.setPreferredLanguage(newValue)

@@ -22,4 +22,4 @@ The Vercel firewall holds two limits, each per 10 minutes: 15 scans per app copy
 npm ci && npm test && npm run typecheck
 ```
 
-To use a local or preview server, run a Debug build with `SCAN_API_URL` and `SCAN_DEV_TOKEN` in its environment.
+Debug builds of the app accept launch arguments: `-SCAN_API_URL <url>` and `-SCAN_DEV_TOKEN <token>` use a local or preview server, and `-SCAN_SAMPLE_IMAGE <path>` opens with that image.

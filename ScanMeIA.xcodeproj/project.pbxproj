@@ -19,9 +19,20 @@
 		D9770B82ADF22108FF36848D /* ImagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83903B9001150BB2DCAF0F7 /* ImagePicker.swift */; };
 		DB4ADE81D1FEB7399335CEF2 /* CropperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66E5BD6C01491470E258886 /* CropperView.swift */; };
 		E39AA39B083BCD6ED1548CDF /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FED650841409D6BE014FAFB /* L10n.swift */; };
+		E3AD4DEC9537CCAA5F297656 /* ResultRegexFormatterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6140D24CE97CE562117CDA5F /* ResultRegexFormatterTests.swift */; };
 		F81AE6B9B5D54B23B9152DCA /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 31F0C89AC60C9FE32B733CFB /* Localizable.strings */; };
 		FA7D531BC30C622AC156568A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C177C16DA0929804681DEA3B /* Theme.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		85CAB3EB7241E0CD2C58CCE1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE63680AC0F5F57450216EC7 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 84B5349218C936C525AD8A2F;
+			remoteInfo = ScanMeIA;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		085026124B9C6F01E89BCD82 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -32,6 +43,7 @@
 		43268156FB23311864740308 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		4FCA52FC06B52C1AF0380878 /* CloudClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudClient.swift; sourceTree = "<group>"; };
 		5FED650841409D6BE014FAFB /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		6140D24CE97CE562117CDA5F /* ResultRegexFormatterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultRegexFormatterTests.swift; sourceTree = "<group>"; };
 		853CAC2127627607226AE061 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		966901CFD1F18044A0CB8A4F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A78A60DEFCC3C6B1F09BA5F5 /* ScanMeIA.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ScanMeIA.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -41,15 +53,25 @@
 		C177C16DA0929804681DEA3B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		C1BF63C7EB0748A5841B2A47 /* ResultRegexFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultRegexFormatter.swift; sourceTree = "<group>"; };
 		E66E5BD6C01491470E258886 /* CropperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropperView.swift; sourceTree = "<group>"; };
+		F07C3C18D5034F52CFBFDA82 /* ScanMeIATests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ScanMeIATests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F35A1946684E0E4A236D4405 /* RootView+Extract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RootView+Extract.swift"; sourceTree = "<group>"; };
 		FF027B9A7D325864771D5FBC /* ScanMeIAApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanMeIAApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		527D4CEC2FF76DC0465E2C08 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				6140D24CE97CE562117CDA5F /* ResultRegexFormatterTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
 		61840F42FF99257D731A3F7A /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				A78A60DEFCC3C6B1F09BA5F5 /* ScanMeIA.app */,
+				F07C3C18D5034F52CFBFDA82 /* ScanMeIATests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -87,6 +109,7 @@
 			children = (
 				8542BCDB0D4656028B9B3F4A /* Resources */,
 				76D98A59ED5DD671E8423F8C /* Sources */,
+				527D4CEC2FF76DC0465E2C08 /* Tests */,
 				61840F42FF99257D731A3F7A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -94,6 +117,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		822CC1026664C8A43F9ABE15 /* ScanMeIATests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F77D5D5A032CC3BB37BFD914 /* Build configuration list for PBXNativeTarget "ScanMeIATests" */;
+			buildPhases = (
+				6D5246A7FEDAC96DE659816E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5CBB0DECB45E060AC16B90EA /* PBXTargetDependency */,
+			);
+			name = ScanMeIATests;
+			packageProductDependencies = (
+			);
+			productName = ScanMeIATests;
+			productReference = F07C3C18D5034F52CFBFDA82 /* ScanMeIATests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		84B5349218C936C525AD8A2F /* ScanMeIA */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0CD9B0574C68E07EAB97A619 /* Build configuration list for PBXNativeTarget "ScanMeIA" */;
@@ -121,6 +162,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					822CC1026664C8A43F9ABE15 = {
+						ProvisioningStyle = Automatic;
+					};
 					84B5349218C936C525AD8A2F = {
 						ProvisioningStyle = Automatic;
 					};
@@ -143,6 +187,7 @@
 			projectRoot = "";
 			targets = (
 				84B5349218C936C525AD8A2F /* ScanMeIA */,
+				822CC1026664C8A43F9ABE15 /* ScanMeIATests */,
 			);
 		};
 /* End PBXProject section */
@@ -179,7 +224,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6D5246A7FEDAC96DE659816E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E3AD4DEC9537CCAA5F297656 /* ResultRegexFormatterTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5CBB0DECB45E060AC16B90EA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 84B5349218C936C525AD8A2F /* ScanMeIA */;
+			targetProxy = 85CAB3EB7241E0CD2C58CCE1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		31F0C89AC60C9FE32B733CFB /* Localizable.strings */ = {
@@ -205,6 +266,42 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		0A6CB9C17E7B71D93F390DDA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mitre88.scanmeia.tests;
+				PRODUCT_NAME = ScanMeIATests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ScanMeIA.app/ScanMeIA";
+			};
+			name = Debug;
+		};
+		2E9541DDBDCCEFB67B264E58 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mitre88.scanmeia.tests;
+				PRODUCT_NAME = ScanMeIATests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ScanMeIA.app/ScanMeIA";
+			};
+			name = Release;
+		};
 		4FEB615220198E9FE59A214B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -409,6 +506,15 @@
 			buildConfigurations = (
 				96521D599B7591CF011FE5E4 /* Debug */,
 				56C078AC39CE4A5BE383233D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F77D5D5A032CC3BB37BFD914 /* Build configuration list for PBXNativeTarget "ScanMeIATests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A6CB9C17E7B71D93F390DDA /* Debug */,
+				2E9541DDBDCCEFB67B264E58 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
