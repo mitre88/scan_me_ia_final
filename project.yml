@@ -58,6 +58,7 @@ targets:
     scheme:
       testTargets:
         - ScanMeIATests
+        - ScanMeIAUITests
   ScanMeIATests:
     type: bundle.unit-test
     platform: iOS
@@ -70,4 +71,17 @@ targets:
         PRODUCT_NAME: ScanMeIATests
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.mitre88.scanmeia.tests
+        GENERATE_INFOPLIST_FILE: YES
+  ScanMeIAUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ScanMeIA
+    settings:
+      base:
+        PRODUCT_NAME: ScanMeIAUITests
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: com.mitre88.scanmeia.uitests
         GENERATE_INFOPLIST_FILE: YES

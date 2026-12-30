@@ -50,6 +50,17 @@
                ReferencedContainer = "container:ScanMeIA.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "233BC89EDE58BD599A827D70"
+               BuildableName = "ScanMeIAUITests.xctest"
+               BlueprintName = "ScanMeIAUITests"
+               ReferencedContainer = "container:ScanMeIA.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

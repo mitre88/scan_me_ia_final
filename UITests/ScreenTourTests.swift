@@ -1,0 +1,130 @@
+import XCTest
+
+/// Opens every screen in a Debug build and keeps a screenshot of each one.
+/// Set SCANMEIA_SAMPLES_DIR to the folder with the sample documents; without it the tour is skipped.
+@MainActor
+final class ScreenTourTests: XCTestCase {
+    private struct Copy {
+        let library, extract, settings, copy, cancel: String
+    }
+
+    private let copies = [
+        "es": Copy(library: "Elegir una foto", extract: "Escanear", settings: "Idioma y privacidad", copy: "Copiar", cancel: "Cancelar"),
+        "en": Copy(library: "Choose a photo", extract: "Scan", settings: "Language and privacy", copy: "Copy", cancel: "Cancel"),
+        "fr": Copy(library: "Choisir une photo", extract: "Scanner", settings: "Langue et confidentialité", copy: "Copier", cancel: "Annuler")
+    ]
+    private var environment: [String: String] { ProcessInfo.processInfo.environment }
+    private var deviceName: String { environment["SCANMEIA_DEVICE_LABEL"] ?? "device" }
+
+    override func setUp() async throws {
+        continueAfterFailure = true
+        XCUIDevice.shared.appearance = .light
+    }
+
+    func testStates() throws {
+        try tour(["start", "crop", "waiting", "text", "table", "export", "error", "fallback", "consent"], language: "es")
+    }
+
+    func testDarkMode() throws {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        try tour(["start", "crop", "text", "export"], language: "es", suffix: "dark")
+    }
+
+    func testLargeText() throws {
+        try tour(["start", "crop", "waiting", "text", "table", "export", "error"], language: "es", suffix: "large",
+                 extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    }
+
+    func testEnglishAndFrench() throws {
+        try tour(["start", "crop", "waiting", "text", "consent"], language: "en")
+        try tour(["start", "crop", "waiting", "text", "consent"], language: "fr")
+    }
+
+    /// Sends a real document to the test server from the app and checks the text on screen.
+    func testRealScan() throws {
+        let samples = try samplesDirectory()
+        guard let url = environment["SCANMEIA_API_URL"], let token = environment["SCANMEIA_DEV_TOKEN"] else {
+            throw XCTSkip("No test server")
+        }
+        let app = launch(language: "es", samples: samples, state: "crop",
+                         extra: ["-SCAN_API_URL", url, "-SCAN_DEV_TOKEN", token])
+        app.buttons["Escanear"].firstMatch.tap()
+        let cancel = app.buttons["Cancelar"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        let scan = app.buttons["Escanear"].firstMatch
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Cancel must return to the crop screen")
+        scan.tap()
+
+        let copy = app.buttons["Copiar"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 60), "The scan must finish")
+        let title = app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'CONTRATO DE ARRENDAMIENTO'")).firstMatch
+        XCTAssertTrue(title.exists, "The scanned text must be on screen")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'La nube no está disponible'")).firstMatch.exists)
+        keep("real-scan")
+        copy.tap()
+        XCTAssertTrue(app.buttons["Resultado copiado"].firstMatch.waitForExistence(timeout: 3))
+    }
+
+    private func tour(_ states: [String], language: String, suffix: String = "light", extra: [String] = []) throws {
+        let samples = try samplesDirectory()
+        let copy = try XCTUnwrap(copies[language])
+        for state in states {
+            let app = launch(language: language, samples: samples, state: state, extra: extra)
+            let expected: XCUIElement
+            switch state {
+            case "start": expected = app.buttons[copy.library].firstMatch
+            case "crop": expected = app.buttons[copy.extract].firstMatch
+            case "waiting": expected = app.buttons[copy.cancel].firstMatch
+            case "text", "table", "fallback": expected = app.buttons[copy.copy].firstMatch
+            case "export": expected = app.buttons["PDF"].firstMatch
+            case "error": expected = app.staticTexts["No se detectó texto legible en esta imagen."].firstMatch
+            default: expected = app.staticTexts.containing(NSPredicate(format: "label != ''")).firstMatch
+            }
+            XCTAssertTrue(expected.waitForExistence(timeout: 15), "\(state) \(language) \(suffix)")
+            // Wait for the opening transition so the picture shows the final layout.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            keep("\(state)-\(language)-\(suffix)")
+            let window = app.windows.firstMatch.frame
+            for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
+                XCTAssertGreaterThanOrEqual(button.frame.minX, window.minX - 1, "\(state): \(button.label)")
+                XCTAssertLessThanOrEqual(button.frame.maxX, window.maxX + 1, "\(state): \(button.label)")
+            }
+            app.terminate()
+        }
+    }
+
+    private func samplesDirectory() throws -> String {
+        guard let path = environment["SCANMEIA_SAMPLES_DIR"] else { throw XCTSkip("No sample documents") }
+        return path
+    }
+
+    private func launch(language: String, samples: String, state: String, extra: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        var arguments = ["-app.language", language]
+        if state != "consent" {
+            arguments += ["-privacy.cloudConsent", "cloudAllowed", "-privacy.cloudConsent.version", "3"]
+        }
+        if state != "start" {
+            let document = ["table", "export"].contains(state) ? "ticket" : "contrato"
+            arguments += ["-SCAN_SAMPLE_IMAGE", "\(samples)/\(document).jpg"]
+            if ["text", "table", "export", "fallback"].contains(state) {
+                arguments += ["-SCAN_SAMPLE_RESULT", "\(samples)/resultado-\(document).json"]
+            }
+            if ["waiting", "export", "error", "fallback", "consent"].contains(state) {
+                arguments += ["-SCAN_SAMPLE_STATE", state]
+            }
+        }
+        app.launchArguments = arguments + extra
+        app.launch()
+        return app
+    }
+
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "\(deviceName)-\(name)"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

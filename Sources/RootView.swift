@@ -105,7 +105,7 @@ struct RootView: View {
             }
             .confirmationDialog(L10n.t("scan.discard"), isPresented: $confirmingReset, titleVisibility: .visible) {
                 Button(L10n.t("scan.new"), role: .destructive) { replaceDocument(nil) }
-                Button(L10n.t("privacy.cancel"), role: .cancel) {}
+                Button(L10n.t("action.cancel"), role: .cancel) {}
             }
             .sheet(isPresented: $showingCamera) {
                 ImagePicker(sourceType: .camera) { replaceDocument($0) }
@@ -298,7 +298,7 @@ struct RootView: View {
                 }
                 .accessibilityElement(children: .combine)
                 Button { cancelExtraction() } label: {
-                    Text(L10n.t("privacy.cancel")).frame(maxWidth: 220)
+                    Text(L10n.t("action.cancel")).frame(maxWidth: 220)
                 }
                 .buttonStyle(SecondarySoftButtonStyle())
                 .padding(.top, 8)

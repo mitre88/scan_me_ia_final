@@ -94,3 +94,4 @@
 "action.close" = "Close";
 "action.retry" = "Try again";
 "loading.hint" = "Reading the text and identifying fields. This may take a few seconds.";
+"action.cancel" = "Cancel";
