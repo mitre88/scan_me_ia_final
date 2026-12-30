@@ -6,8 +6,8 @@ import { anthropicProvider, openAIProvider } from "../lib/providers.js";
 async function isRateLimited(request: Request, caller: string): Promise<boolean> {
   if (!process.env.VERCEL) return false;
   const { rateLimited, error } = await checkRateLimit("scan", { request, rateLimitKey: caller, timeout: 2_000 });
-  // A missing rule must not leave a paid API without a limit.
-  if (error === "not-found") throw new Error("rate limit rule is missing");
+  // Without a working rule, a paid API would have no limit.
+  if (error) throw new Error(`rate limit ${error}`);
   return rateLimited;
 }
 
