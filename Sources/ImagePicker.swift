@@ -30,12 +30,11 @@ struct ImagePicker: UIViewControllerRepresentable {
             let imageURL = info[.imageURL] as? URL
             let fallbackImage = (imageURL == nil) ? (info[.originalImage] as? UIImage) : nil
             let backupImage = info[.originalImage] as? UIImage
-            let callback = parent.onImage
 
             picker.dismiss(animated: true)
 
-            Task.detached(priority: .userInitiated) {
-                let prepared: UIImage? = autoreleasepool {
+            let decodeTask = Task.detached(priority: .userInitiated) { () -> UIImage? in
+                autoreleasepool {
                     if let imageURL,
                        let downsampled = DocumentImagePipeline.loadDownsampledImage(from: imageURL) {
                         return downsampled
@@ -45,10 +44,11 @@ struct ImagePicker: UIViewControllerRepresentable {
                     }
                     return nil
                 }
+            }
 
-                guard let prepared else { return }
-                await MainActor.run {
-                    callback(prepared)
+            Task { @MainActor [parent] in
+                if let prepared = await decodeTask.value {
+                    parent.onImage(prepared)
                 }
             }
         }

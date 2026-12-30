@@ -354,41 +354,34 @@ final class ScanSessionController {
     private var activeTask: Task<Void, Never>?
     private var activeTaskGeneration: UInt64 = 0
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
-    private var observers: [NSObjectProtocol] = []
+
+    private static let registerLifecycleObserversOnce: Void = {
+        let nc = NotificationCenter.default
+        _ = nc.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            URLCache.shared.removeAllCachedResponses()
+            Task {
+                await ExportArtifactStore.shared.evictInMemoryCache()
+            }
+        }
+        _ = nc.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task {
+                await ExportArtifactStore.shared.purgeAllTemporaryFiles()
+            }
+        }
+    }()
 
     init() {
+        _ = Self.registerLifecycleObserversOnce
         Task {
             await ExportArtifactStore.shared.performLaunchCleanup()
-        }
-        let nc = NotificationCenter.default
-        observers.append(
-            nc.addObserver(
-                forName: UIApplication.didReceiveMemoryWarningNotification,
-                object: nil,
-                queue: .main
-            ) { _ in
-                URLCache.shared.removeAllCachedResponses()
-                Task {
-                    await ExportArtifactStore.shared.evictInMemoryCache()
-                }
-            }
-        )
-        observers.append(
-            nc.addObserver(
-                forName: UIApplication.willTerminateNotification,
-                object: nil,
-                queue: .main
-            ) { _ in
-                Task {
-                    await ExportArtifactStore.shared.purgeAllTemporaryFiles()
-                }
-            }
-        )
-    }
-
-    deinit {
-        for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
         }
     }
 

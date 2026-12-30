@@ -83,6 +83,23 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
+private final class AtomicCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+}
+
 private func makeStubSession() -> URLSession {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [StubURLProtocol.self]
@@ -357,9 +374,9 @@ struct PerformanceAndStabilityTests {
         ]
         for (code, expected) in statusCases {
             let id = "status-\(code)"
-            var hits = 0
+            let hits = AtomicCounter()
             StubURLProtocol.register(id: id) { _ in
-                hits += 1
+                hits.increment()
                 return .init(statusCode: code, headers: [:], body: Data(#"{"error":{"code":"err"}}"#.utf8), error: nil, delayNanoseconds: 0)
             }
             defer { StubURLProtocol.unregister(id: id) }
@@ -367,7 +384,7 @@ struct PerformanceAndStabilityTests {
             await #expect(throws: expected) {
                 _ = try await client(id: id).extract(from: img, locale: "es")
             }
-            #expect(hits == 1) // Never retries 429/401/5xx in a storm
+            #expect(hits.value == 1) // Never retries 429/401/5xx in a storm
         }
 
         // Malformed responses (HTML gateway page, empty document {}, oversized >2MB body)
@@ -485,7 +502,7 @@ struct PerformanceAndStabilityTests {
             tokenProvider: { "tok" }
         )
 
-        var localFallbackCalled = false
+        let localFallbackCalls = AtomicCounter()
         let gen1 = controller.beginScan()
         let outcomeTask = Task { @MainActor in
             await controller.executeExtraction(
@@ -494,7 +511,7 @@ struct PerformanceAndStabilityTests {
                 generation: gen1,
                 cloudClient: slowClient,
                 localExtractor: { _, _ in
-                    localFallbackCalled = true
+                    localFallbackCalls.increment()
                     return #"{"raw_text":"fallback"}"#
                 }
             )
@@ -506,7 +523,7 @@ struct PerformanceAndStabilityTests {
 
         let outcome = await outcomeTask.value
         #expect(outcome == .cancelledOrSuperseded)
-        #expect(localFallbackCalled == false)
+        #expect(localFallbackCalls.value == 0)
         #expect(controller.finishScan(for: gen1) == false)
     }
 }

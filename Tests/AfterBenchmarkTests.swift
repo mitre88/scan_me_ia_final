@@ -262,13 +262,13 @@ struct AfterBenchmarkTests {
         UserDefaults.standard.set(doc12MPURL.path, forKey: "SCAN_SAMPLE_IMAGE")
         let tSample0 = DispatchTime.now().uptimeNanoseconds
         var rootView12MPMountMs = 0.0
-        autoreleasepool {
+        do {
             let sampleHC = UIHostingController(rootView: RootView())
             window.rootViewController = sampleHC
             sampleHC.view.frame = window.bounds
             sampleHC.view.setNeedsLayout()
             sampleHC.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            try await Task.sleep(nanoseconds: 20_000_000)
             sampleHC.view.layoutIfNeeded()
             rootView12MPMountMs = Double(DispatchTime.now().uptimeNanoseconds - tSample0) / 1_000_000.0
             window.rootViewController = nil
@@ -394,7 +394,7 @@ struct AfterBenchmarkTests {
         // 4. Peak memory measurement for 12 MP and 48 MP photo intake + view render + upload prep + PDF/PNG export
         func measurePhotoMemoryFlow(url: URL) async throws -> [String: Double] {
             await ExportArtifactStore.shared.purgeAllTemporaryFiles()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            try await Task.sleep(nanoseconds: 50_000_000)
             let base = currentAfterMemorySnapshot()
             var maxObserved = base.physFootprintMB
             var afterLoad = base.physFootprintMB
@@ -433,7 +433,7 @@ struct AfterBenchmarkTests {
                 await ExportArtifactStore.shared.purgeAllTemporaryFiles()
             }()
 
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            try await Task.sleep(nanoseconds: 50_000_000)
             let afterRelease = currentAfterMemorySnapshot()
             return [
                 "baselineMB": base.physFootprintMB,
