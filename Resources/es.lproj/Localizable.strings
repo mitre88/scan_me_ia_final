@@ -14,10 +14,11 @@
 "privacy.sheet.subtitle" = "Elige cómo se procesan tus documentos antes de usar extracción en la nube.";
 "privacy.sheet.consent_title" = "Consentimiento requerido";
 "privacy.sheet.data_title" = "Datos enviados";
-"privacy.sheet.data_body" = "Si autorizas el procesamiento en la nube, se pueden enviar para análisis la imagen del documento seleccionado y el texto extraído, que pueden contener datos personales.";
+"privacy.sheet.data_body" = "Si autorizas el procesamiento en la nube, cada escaneo envía la imagen del documento, que puede contener datos personales, y un comprobante de descarga firmado por Apple.";
 "privacy.sheet.provider_title" = "Quién recibe los datos";
-"privacy.sheet.provider_body" = "Los datos se envían primero a nuestro backend en Supabase y después son procesados por los servicios de Moonshot AI para la extracción.";
+"privacy.sheet.provider_body" = "Nuestro servidor en Vercel recibe la imagen y la envía a OpenAI o Anthropic, que extraen los datos. Nosotros no la guardamos.";
 "privacy.sheet.policy_note" = "El modo en la nube es opcional. El modo local mantiene el procesamiento en tu dispositivo.";
+"privacy.sheet.policy_link" = "Leer la política de privacidad";
 "privacy.sheet.consent_note" = "Al tocar Permitir y continuar, aceptas enviar este documento para extracción en la nube.";
 "privacy.sheet.allow" = "Permitir y continuar";
 "privacy.sheet.local" = "Continuar solo local";
@@ -67,6 +68,4 @@
 "error.empty" = "No se detectó texto legible en esta imagen.";
 "error.generic" = "No se pudo completar la extracción. Inténtalo de nuevo.";
 "error.api.invalid_image" = "No se pudo procesar la imagen seleccionada.";
-"error.api.invalid_response" = "El servidor devolvió una respuesta inválida.";
-"error.api.server_prefix" = "Error de API";
-"error.api.empty_output" = "No se detectó contenido útil para extraer.";
+"notice.local_fallback" = "La nube no está disponible en este momento. Este resultado se leyó en tu iPhone y puede ser menos preciso.";

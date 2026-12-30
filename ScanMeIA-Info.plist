@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>$(INFOPLIST_KEY_LSApplicationCategoryType)</string>
 	<key>NSCameraUsageDescription</key>
@@ -28,12 +30,6 @@
 	<string>$(INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription)</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>$(INFOPLIST_KEY_NSPhotoLibraryUsageDescription)</string>
-	<key>SUPABASE_ANON_KEY</key>
-	<string>$(INFOPLIST_KEY_SUPABASE_ANON_KEY)</string>
-	<key>SUPABASE_FUNCTION_NAME</key>
-	<string>$(INFOPLIST_KEY_SUPABASE_FUNCTION_NAME)</string>
-	<key>SUPABASE_URL</key>
-	<string>$(INFOPLIST_KEY_SUPABASE_URL)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict/>
 	<key>UILaunchScreen</key>

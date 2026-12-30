@@ -7,8 +7,8 @@ options:
 settings:
   base:
     DEVELOPMENT_LANGUAGE: en
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: 5
     SWIFT_VERSION: 6.0
     PRODUCT_BUNDLE_IDENTIFIER: com.mitre88.scanmeia
     PRODUCT_NAME: ScanMeIA
@@ -26,9 +26,6 @@ settings:
     INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Select document photos to scan"
     INFOPLIST_KEY_NSCameraUsageDescription: "Capture documents for scanning"
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.business
-    INFOPLIST_KEY_SUPABASE_URL: "https://mdiuxixvvkhnwdakjeub.supabase.co"
-    INFOPLIST_KEY_SUPABASE_FUNCTION_NAME: "kimi-extract"
-    INFOPLIST_KEY_SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kaXV4aXh2dmtobndkYWtqZXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEwOTE5MzAsImV4cCI6MjA3NjY2NzkzMH0.01KujKFTStAZXAr9rUR_fTHwr064ZNdR2upYJ-C1hU4"
 targets:
   ScanMeIA:
     type: application
@@ -57,6 +54,4 @@ targets:
         NSCameraUsageDescription: $(INFOPLIST_KEY_NSCameraUsageDescription)
         NSPhotoLibraryUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryUsageDescription)
         NSPhotoLibraryAddUsageDescription: $(INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription)
-        SUPABASE_URL: $(INFOPLIST_KEY_SUPABASE_URL)
-        SUPABASE_ANON_KEY: $(INFOPLIST_KEY_SUPABASE_ANON_KEY)
-        SUPABASE_FUNCTION_NAME: $(INFOPLIST_KEY_SUPABASE_FUNCTION_NAME)
+        ITSAppUsesNonExemptEncryption: false

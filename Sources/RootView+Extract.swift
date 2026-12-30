@@ -1,167 +1,60 @@
 import Foundation
 import ImageIO
+import OSLog
 import SwiftUI
 import UIKit
 import Vision
 
-extension RootView {
-    private enum ExtractFlowError: LocalizedError {
-        case timeout
+private enum LocalExtractionError: Error {
+    case noText
+    case invalidImage
+}
 
-        var errorDescription: String? {
-            L10n.t("error.timeout")
-        }
-    }
+extension RootView {
+    private static let logger = Logger(subsystem: "com.mitre88.scanmeia", category: "extraction")
 
     @MainActor
     func extract(allowCloud: Bool = true) async {
         guard let img = cropped ?? image else { return }
         isLoading = true
         error = nil
+        notice = nil
         extractedJSON = ""
         defer { isLoading = false }
 
-        if !allowCloud {
+        guard allowCloud else {
             if await tryLocalFallback(from: img) { return }
-            error = L10n.t("error.empty")
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            fail(with: L10n.t("error.empty"))
             return
         }
-
-        guard let cloudConfig = cloudConfiguration() else {
-            if await tryLocalFallback(from: img) { return }
-            error = L10n.t("error.generic")
-            return
-        }
-
-        let client = KimiClient(
-            supabaseURL: cloudConfig.url,
-            anonKey: cloudConfig.anonKey,
-            functionName: cloudConfig.functionName
-        )
 
         do {
-            let json = try await performExtraction(
-                using: client,
-                image: img,
-                prompt: ExtractionPrompt.general,
-                timeoutSeconds: 14
-            )
-            extractedJSON = prettifiedJSON(from: json)
+            extractedJSON = try await CloudClient().extract(from: img, locale: L10n.resolvedLanguageCode)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            return
         } catch {
-            if await tryLocalFallback(from: img) { return }
-            self.error = presentableErrorMessage(from: error)
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
-        }
-    }
-
-    private struct CloudConfiguration {
-        let url: URL
-        let anonKey: String
-        let functionName: String
-    }
-
-    private func cloudConfiguration() -> CloudConfiguration? {
-        guard let supabaseURLValue = configValue("SUPABASE_URL"),
-              !supabaseURLValue.isEmpty,
-              !supabaseURLValue.contains("YOUR-PROJECT-REF"),
-              let url = URL(string: supabaseURLValue) else {
-            return nil
-        }
-
-        guard let anonKey = configValue("SUPABASE_ANON_KEY"),
-              !anonKey.isEmpty,
-              anonKey != "YOUR_SUPABASE_ANON_KEY" else {
-            return nil
-        }
-
-        let functionName = configValue("SUPABASE_FUNCTION_NAME") ?? "kimi-extract"
-        let trimmedFunctionName = functionName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return CloudConfiguration(
-            url: url,
-            anonKey: anonKey,
-            functionName: trimmedFunctionName.isEmpty ? "kimi-extract" : trimmedFunctionName
-        )
-    }
-
-    private func configValue(_ key: String) -> String? {
-        (Bundle.main.object(forInfoDictionaryKey: key) as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func performExtraction(
-        using client: KimiClient,
-        image: UIImage,
-        prompt: String,
-        timeoutSeconds: UInt64
-    ) async throws -> String {
-        try await withThrowingTaskGroup(of: String.self) { group in
-            group.addTask {
-                try await client.extract(from: image, prompt: prompt)
-            }
-
-            group.addTask {
-                try await Task.sleep(nanoseconds: timeoutSeconds * 1_000_000_000)
-                throw ExtractFlowError.timeout
-            }
-
-            defer {
-                group.cancelAll()
-            }
-
-            guard let first = try await group.next() else {
-                throw KimiClient.ClientError.emptyOutput
-            }
-            return first
-        }
-    }
-
-    private func presentableErrorMessage(from error: Error?) -> String {
-        guard let error else {
-            return L10n.t("error.generic")
-        }
-
-        if let localized = (error as? LocalizedError)?.errorDescription,
-           !localized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if error is ExtractFlowError {
-                return localized
+            Self.logger.error("Cloud extraction failed: \(String(describing: error), privacy: .public)")
+            if await tryLocalFallback(from: img) {
+                notice = L10n.t("notice.local_fallback")
+            } else {
+                fail(with: errorMessage(for: error))
             }
         }
-
-        if case KimiClient.ClientError.emptyOutput = error {
-            return L10n.t("error.empty")
-        }
-
-        if case KimiClient.ClientError.server = error {
-            return L10n.t("error.generic")
-        }
-
-        if case let KimiClient.ClientError.network(urlError) = error {
-            return networkMessage(for: urlError)
-        }
-
-        if let urlError = error as? URLError {
-            return networkMessage(for: urlError)
-        }
-
-        if error is CancellationError {
-            return L10n.t("error.timeout")
-        }
-
-        let raw = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        return raw.isEmpty ? L10n.t("error.generic") : raw
     }
 
-    private func networkMessage(for error: URLError) -> String {
-        switch error.code {
-        case .timedOut:
-            return L10n.t("error.timeout")
-        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-            return L10n.t("error.network")
+    @MainActor
+    private func fail(with message: String) {
+        error = message
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+    }
+
+    private func errorMessage(for error: Error) -> String {
+        switch error {
+        case let urlError as URLError:
+            return L10n.t(urlError.code == .timedOut ? "error.timeout" : "error.network")
+        case CloudClient.ClientError.invalidImage:
+            return L10n.t("error.api.invalid_image")
         default:
-            return L10n.t("error.network")
+            return L10n.t("error.generic")
         }
     }
 
@@ -180,7 +73,7 @@ extension RootView {
         let text = try await recognizedText(from: image)
         let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
-            throw KimiClient.ClientError.emptyOutput
+            throw LocalExtractionError.noText
         }
 
         let payload: [String: Any] = [
@@ -196,7 +89,7 @@ extension RootView {
 
     private func recognizedText(from image: UIImage) async throws -> String {
         guard let cgImage = image.cgImage else {
-            throw KimiClient.ClientError.invalidImageData
+            throw LocalExtractionError.invalidImage
         }
         let recognitionLanguages = L10n.recognitionLanguages
 

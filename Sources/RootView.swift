@@ -8,7 +8,8 @@ private enum CloudConsent: String {
 }
 
 private enum PrivacyDisclosure {
-    static let version = 2
+    static let version = 3
+    static let policyURL = URL(string: "https://scanmeia.vercel.app/privacy")!
 }
 
 struct RootView: View {
@@ -25,6 +26,7 @@ struct RootView: View {
     @State var extractedJSON: String = ""
     @State var isLoading = false
     @State var error: String? = nil
+    @State var notice: String? = nil
     @State private var didCopyResult = false
     @State private var showContent = false
 
@@ -74,6 +76,11 @@ struct RootView: View {
                         extractAction
                             .stagedEntrance(showContent, index: 4)
 
+                        if let notice {
+                            messageCard(notice, systemImage: "iphone")
+                                .transition(.opacity)
+                        }
+
                         if hasResult {
                             resultCard
                                 .transition(
@@ -88,7 +95,7 @@ struct RootView: View {
                             .stagedEntrance(showContent, index: 5)
 
                         if let error {
-                            errorCard(message: error)
+                            messageCard(error, systemImage: "exclamationmark.triangle.fill")
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
                     }
@@ -345,6 +352,10 @@ struct RootView: View {
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 4)
 
+                Link(L10n.t("privacy.sheet.policy_link"), destination: PrivacyDisclosure.policyURL)
+                    .font(.system(.footnote, design: .default).weight(.semibold))
+                    .underline()
+
                 Text(L10n.t("privacy.sheet.consent_note"))
                     .font(.system(size: 12, weight: .semibold, design: .default))
                     .foregroundStyle(Theme.ink)
@@ -451,9 +462,9 @@ struct RootView: View {
         )
     }
 
-    private func errorCard(message: String) -> some View {
+    private func messageCard(_ message: String, systemImage: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: systemImage)
                 .foregroundStyle(Theme.ink)
             Text(message)
                 .font(.system(.footnote, design: .default))
@@ -539,6 +550,7 @@ struct RootView: View {
             cropped = nil
             extractedJSON = ""
             error = nil
+            notice = nil
         }
     }
 
@@ -548,6 +560,7 @@ struct RootView: View {
             cropped = nil
             extractedJSON = ""
             error = nil
+            notice = nil
         }
     }
 

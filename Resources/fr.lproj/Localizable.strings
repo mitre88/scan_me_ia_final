@@ -14,10 +14,11 @@
 "privacy.sheet.subtitle" = "Choisissez comment vos documents sont traités avant d’utiliser l’extraction cloud.";
 "privacy.sheet.consent_title" = "Consentement requis";
 "privacy.sheet.data_title" = "Données envoyées";
-"privacy.sheet.data_body" = "Si vous autorisez le traitement cloud, l’image du document sélectionné et le texte extrait peuvent être envoyés pour analyse et peuvent contenir des données personnelles.";
+"privacy.sheet.data_body" = "Si vous autorisez le traitement cloud, chaque numérisation envoie l’image du document, qui peut contenir des données personnelles, et un justificatif de téléchargement signé par Apple.";
 "privacy.sheet.provider_title" = "Destinataires des données";
-"privacy.sheet.provider_body" = "Les données sont d’abord envoyées à notre backend sur Supabase puis traitées par les services Moonshot AI pour l’extraction.";
+"privacy.sheet.provider_body" = "Notre serveur sur Vercel reçoit l’image et l’envoie à OpenAI ou Anthropic, qui extraient les données. Nous ne la conservons pas.";
 "privacy.sheet.policy_note" = "Le mode cloud est facultatif. Le mode local conserve le traitement sur votre appareil.";
+"privacy.sheet.policy_link" = "Lire la politique de confidentialité";
 "privacy.sheet.consent_note" = "En touchant Autoriser et continuer, vous consentez à l’envoi de ce document pour une extraction cloud.";
 "privacy.sheet.allow" = "Autoriser et continuer";
 "privacy.sheet.local" = "Continuer en local";
@@ -67,6 +68,4 @@
 "error.empty" = "Aucun texte lisible n’a été détecté dans cette image.";
 "error.generic" = "L’extraction n’a pas pu être terminée. Réessayez.";
 "error.api.invalid_image" = "L’image sélectionnée n’a pas pu être traitée.";
-"error.api.invalid_response" = "Le serveur a renvoyé une réponse invalide.";
-"error.api.server_prefix" = "Erreur API";
-"error.api.empty_output" = "Aucun contenu utile n’a été détecté à extraire.";
+"notice.local_fallback" = "Le cloud est indisponible pour le moment. Ce résultat a été lu sur votre iPhone et peut être moins précis.";
