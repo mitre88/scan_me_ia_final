@@ -4,17 +4,38 @@ import { locales, mediaTypes } from "./schema.js";
 
 // Vercel rejects bodies over 4.5 MB, so this leaves room for the JSON around the image.
 const maxImageCharacters = 4_200_000;
+const maxRequestBytes = 4_500_000;
+const maxAuthHeaderCharacters = 16_384;
+
+// Keep worst-case execution safely below Vercel's 60 s maxDuration and client URLSession timeout.
+const defaultTotalBudgetMs = 52_000;
+const defaultPrimaryCapMs = 23_000;
+const defaultFallbackReserveMs = 24_000;
+const defaultSingleProviderCapMs = 45_000;
 
 const BodySchema = z.object({
-  image: z.string().min(1).max(maxImageCharacters).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  image: z
+    .string()
+    .min(4)
+    .max(maxImageCharacters)
+    .refine((value) => value.length % 4 === 0)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   media_type: z.enum(mediaTypes),
   locale: z.enum(locales).catch("en"),
 });
+
+export interface TimeBudgetOptions {
+  totalMs?: number;
+  primaryCapMs?: number;
+  fallbackReserveMs?: number;
+  singleProviderCapMs?: number;
+}
 
 export interface Dependencies {
   identifyCaller(token: string): Promise<string | null>;
   isRateLimited(request: Request, caller: string): Promise<boolean>;
   providers: Provider[];
+  budget?: TimeBudgetOptions;
 }
 
 const reply = (status: number, body: unknown) =>
@@ -22,9 +43,21 @@ const reply = (status: number, body: unknown) =>
 
 const failure = (status: number, code: string) => reply(status, { error: { code } });
 
-export function createHandler({ identifyCaller, isRateLimited, providers }: Dependencies) {
+export function createHandler({ identifyCaller, isRateLimited, providers, budget }: Dependencies) {
+  const totalMs = budget?.totalMs ?? defaultTotalBudgetMs;
+  const primaryCapMs = budget?.primaryCapMs ?? Math.min(defaultPrimaryCapMs, Math.floor(totalMs * 0.5));
+  const fallbackReserveMs = budget?.fallbackReserveMs ?? Math.min(defaultFallbackReserveMs, Math.floor(totalMs * 0.5));
+  const singleCapMs = budget?.singleProviderCapMs ?? Math.min(defaultSingleProviderCapMs, totalMs);
+  const minAttemptMs = Math.min(1_500, Math.max(10, Math.floor(totalMs * 0.1)));
+
   return async function handle(request: Request): Promise<Response> {
-    const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+    const deadline = Date.now() + totalMs;
+
+    const authHeader = request.headers.get("authorization");
+    const token =
+      authHeader && authHeader.length <= maxAuthHeaderCharacters
+        ? authHeader.match(/^Bearer (\S+)$/)?.[1]
+        : undefined;
     const caller = token ? await identifyCaller(token) : null;
     if (!caller) return failure(401, "unauthorized");
 
@@ -35,14 +68,33 @@ export function createHandler({ identifyCaller, isRateLimited, providers }: Depe
       return failure(503, "unavailable");
     }
 
-    const body = BodySchema.safeParse(await request.json().catch(() => null));
+    const rawJson = await readBoundedJson(request, maxRequestBytes, deadline);
+    const body = BodySchema.safeParse(rawJson);
     if (!body.success) return failure(400, "invalid_image");
 
     const image = { data: body.data.image, mediaType: body.data.media_type };
-    for (const provider of providers) {
+    for (let index = 0; index < providers.length; index++) {
+      const provider = providers[index]!;
+      if (request.signal?.aborted) break;
+
+      const remaining = deadline - Date.now();
+      if (remaining < minAttemptMs) break;
+
+      const hasFallback = index < providers.length - 1;
+      const attemptTimeoutMs = hasFallback
+        ? Math.min(primaryCapMs, Math.max(Math.floor(remaining / 2), remaining - fallbackReserveMs))
+        : Math.min(singleCapMs, remaining);
+      if (attemptTimeoutMs < minAttemptMs) break;
+
       const started = Date.now();
       try {
-        const document = await provider.extract(image, body.data.locale);
+        const document = await extractWithTimeout(
+          provider,
+          image,
+          body.data.locale,
+          attemptTimeoutMs,
+          request.signal,
+        );
         console.log("scan", provider.name, "ok", Date.now() - started);
         return reply(200, { document });
       } catch (error) {
@@ -53,9 +105,95 @@ export function createHandler({ identifyCaller, isRateLimited, providers }: Depe
   };
 }
 
+async function readBoundedJson(request: Request, maxBytes: number, deadline: number): Promise<unknown> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const parsedLength = Number(contentLength);
+    if (!Number.isFinite(parsedLength) || parsedLength < 0 || parsedLength > maxBytes) {
+      return null;
+    }
+  }
+  if (!request.body) return null;
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      if (request.signal?.aborted || Date.now() >= deadline) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+
+  try {
+    const merged = Buffer.concat(chunks, totalBytes);
+    return JSON.parse(merged.toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+async function extractWithTimeout(
+  provider: Provider,
+  image: { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" },
+  locale: "es" | "en" | "fr",
+  timeoutMs: number,
+  parentSignal?: AbortSignal,
+) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onParentAbort = () => controller.abort(parentSignal?.reason ?? new Error("Request aborted"));
+
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      onParentAbort();
+    } else {
+      parentSignal.addEventListener("abort", onParentAbort, { once: true });
+    }
+  }
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    const onAbort = () => {
+      reject(controller.signal.reason instanceof Error ? controller.signal.reason : new Error("Provider aborted"));
+    };
+    if (controller.signal.aborted) {
+      onAbort();
+      return;
+    }
+    controller.signal.addEventListener("abort", onAbort, { once: true });
+    timer = setTimeout(() => {
+      const err = new Error("Provider timed out");
+      err.name = "TimeoutError";
+      controller.abort(err);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([provider.extract(image, locale, controller.signal), timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
+  }
+}
+
 // Never logs messages from providers: they can quote the document.
 function errorSummary(error: unknown): string {
   if (!(error instanceof Error)) return "unknown";
+  const name = error.name && error.name !== "Error" ? error.name : error.constructor.name;
   const status = "status" in error ? ` ${String(error.status)}` : "";
-  return `${error.constructor.name}${status}`;
+  return `${name}${status}`;
 }

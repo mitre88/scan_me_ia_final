@@ -15,7 +15,7 @@ export const POST = createHandler({
   identifyCaller,
   isRateLimited,
   providers: [
-    ...(process.env.ANTHROPIC_API_KEY ? [anthropicProvider()] : []),
-    ...(process.env.OPENAI_API_KEY ? [openAIProvider()] : []),
+    ...(process.env.ANTHROPIC_API_KEY?.trim() ? [anthropicProvider()] : []),
+    ...(process.env.OPENAI_API_KEY?.trim() ? [openAIProvider()] : []),
   ],
 });
