@@ -99,19 +99,26 @@ enum ResultRegexFormatter {
     private static func flattenedValues(from object: [String: Any]) -> [String: String] {
         var values: [String: String] = [:]
 
-        for (key, value) in object {
-            if let nested = value as? [String: Any], key == "fields" {
-                for (nestedKey, nestedValue) in nested {
-                    if let string = stringValue(from: nestedValue) {
-                        values[nestedKey] = string
-                    }
-                }
-            } else if let string = stringValue(from: value) {
+        // Load legacy fields first so they never override a top-level transcription.
+        if let nested = object["fields"] as? [String: Any] {
+            for (key, value) in nested {
+                values[key] = fieldValue(value, key: key)
+            }
+        }
+        for (key, value) in object where key != "fields" {
+            if let string = fieldValue(value, key: key) {
                 values[key] = string
             }
         }
-
         return values
+    }
+
+    private static func fieldValue(_ value: Any, key: String) -> String? {
+        if (key == "raw_text" || key == "text"), let text = value as? String {
+            // Check emptiness without stripping the spaces in a " | " delimiter.
+            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        }
+        return stringValue(from: value)
     }
 
     private static func stringValue(from value: Any) -> String? {

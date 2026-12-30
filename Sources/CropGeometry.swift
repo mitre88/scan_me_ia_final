@@ -28,6 +28,32 @@ struct CropGeometry {
                width: selection.width * photo.width, height: selection.height * photo.height)
     }
 
+    /// A fold can shrink a selection until multiple 44 pt corner targets overlap.
+    static func handle(at point: CGPoint, in rect: CGRect) -> Handle? {
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        var closest: Handle?
+        var distance = CGFloat.infinity
+        for handle in Handle.allCases where handle != .move {
+            let corner = handle.point(in: rect)
+            let dx = point.x - corner.x
+            let dy = point.y - corner.y
+            guard abs(dx) <= 22, abs(dy) <= 22 else { continue }
+            let squared = dx * dx + dy * dy
+            if squared < distance {
+                distance = squared
+                closest = handle
+            }
+        }
+        guard let closest else { return rect.contains(point) ? .move : nil }
+        // Keep the centre draggable even if the corner targets cover the entire frame.
+        if rect.contains(point), max(rect.width, rect.height) <= 44 {
+            let dx = point.x - rect.midX
+            let dy = point.y - rect.midY
+            if dx * dx + dy * dy < distance { return .move }
+        }
+        return closest
+    }
+
     static func drag(_ start: CGRect, handle: Handle, by delta: CGSize, in photo: CGSize) -> CGRect {
         guard min(photo.width, photo.height) > 0 else { return start }
         let dx = delta.width / photo.width

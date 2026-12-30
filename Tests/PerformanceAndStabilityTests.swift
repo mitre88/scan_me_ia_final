@@ -205,6 +205,41 @@ struct PerformanceAndStabilityTests {
     }
 
     @Test
+    func exportedTextKeepsEdgeCellsAndReplacesThePreviousScan() async throws {
+        let store = ExportArtifactStore.shared
+        await store.purgeAllTemporaryFiles()
+        let first = " | 1 | 46.90 | 46.90\nPan | 1 | 46.90 | "
+        let second = "Té A|B | 1 | 74,25 € | 74,25 €"
+        var previous: URL?
+        do {
+            for text in [first, second] {
+                let json = try LocalDocumentExtractor.documentJSON(from: text)
+                let snapshot = ExportSnapshot(image: nil, json: json)
+                let txt = try await store.exportFileURL(for: .txt, snapshot: snapshot)
+                let source = try await store.exportFileURL(for: .json, snapshot: snapshot)
+                if let previous {
+                    #expect(txt != previous)
+                    #expect(!FileManager.default.fileExists(atPath: previous.path))
+                }
+                let bytes = try Data(contentsOf: txt)
+                #expect(bytes == Data(text.utf8))
+                let saved = try Data(contentsOf: source)
+                let document = try JSONSerialization.jsonObject(with: saved) as? [String: Any]
+                #expect((document?["raw_text"] as? String) == text)
+                let cached = try await store.exportFileURL(for: .txt, snapshot: snapshot)
+                #expect(cached == txt)
+                previous = txt
+            }
+        } catch {
+            await store.purgeAllTemporaryFiles()
+            throw error
+        }
+        await store.purgeAllTemporaryFiles()
+        let last = try #require(previous)
+        #expect(!FileManager.default.fileExists(atPath: last.path))
+    }
+
+    @Test
     func exportArtifactStoreGeneratesOnceOffMainThreadAndCleansUp() async throws {
         await ExportArtifactStore.shared.purgeAllTemporaryFiles()
         DocumentImagePipeline.resetCIRenderCount()
@@ -577,6 +612,160 @@ struct PerformanceAndStabilityTests {
         #expect(values["id_number"] == "SOL-2026-0193")
         #expect(values["phone"] == "228 555 0136")
         #expect(values["date"] == "03/12/2026")
+    }
+
+    // Exercise the generation check independently of cooperative Task cancellation.
+    @Test(arguments: [true, false], [true, false])
+    @MainActor
+    func cancelledOCRCannotReplaceAnotherPhoto(registerFirst: Bool, afterSecondFinishes: Bool) async throws {
+        let controller = ScanSessionController()
+        let picker = PhotoSelection()
+        let photoA = makeSyntheticImage(width: 80, height: 96)
+        let photoB = makeSyntheticImage(width: 112, height: 72, topLeftMarker: true)
+        let jsonA = try LocalDocumentExtractor.documentJSON(from: "Foto A · recibo anterior")
+        let jsonB = try LocalDocumentExtractor.documentJSON(from: "Foto B · recibo vigente")
+        let proof = CallCounter()
+        let offline = CloudClient(
+            session: makeStubSession(), endpoint: URL(string: "https://stub.scanmeia.test/offline")!,
+            tokenProvider: { proof.record(); throw URLError(.notConnectedToInternet) }
+        )
+
+        var selected: UIImage?
+        let deliverA = picker.handler { selected = $0 }
+        deliverA(photoA)
+        let firstImage = try #require(selected)
+        #expect(firstImage === photoA)
+        let first = controller.beginScan()
+        // Hold A inside the extractor. A real OCR callback can ignore cancellation.
+        // Finishing the stream also unblocks the test if the extractor is skipped.
+        let (started, gate) = AsyncStream<CheckedContinuation<String, Never>>.makeStream()
+        let firstTask = Task<Void, Never> { @MainActor in
+            defer { gate.finish() }
+            let stale = await controller.executeExtraction(
+                image: firstImage, allowCloud: false, generation: first, cloudClient: offline,
+                localExtractor: { image, _ in
+                    #expect(image === photoA)
+                    return await withCheckedContinuation { reply in
+                        if case .terminated = gate.yield(reply) { reply.resume(returning: jsonA) }
+                    }
+                }
+            )
+            #expect(stale == .cancelledOrSuperseded)
+            #expect(!controller.finishScan(for: first))
+        }
+        if registerFirst { controller.registerTask(firstTask, for: first) }
+        var iterator = started.makeAsyncIterator()
+        let pending = await iterator.next()
+        let reply = try #require(pending)
+        controller.cancelActiveScan()
+        #expect(firstTask.isCancelled == registerFirst)
+        #expect(!controller.isCurrent(first))
+
+        picker.invalidate()
+        let deliverB = picker.handler { selected = $0 }
+        deliverB(photoB)
+        deliverA(photoA)
+        #expect(selected === photoB)
+        let second = controller.beginScan()
+        #expect(second != first)
+        #expect(controller.isCurrent(second))
+        // No throwing exits between acquiring and resuming the callback.
+        if !afterSecondFinishes {
+            reply.resume(returning: jsonA)
+            await firstTask.value
+            #expect(controller.isCurrent(second))
+        }
+        let current = await controller.executeExtraction(
+            image: selected ?? photoA, allowCloud: false, generation: second, cloudClient: offline,
+            localExtractor: { image, _ in
+                #expect(image === photoB)
+                return jsonB
+            }
+        )
+        #expect(controller.finishScan(for: second))
+        if afterSecondFinishes {
+            reply.resume(returning: jsonA)
+            await firstTask.value
+        }
+        #expect(controller.generation == second)
+        #expect(selected === photoB)
+        #expect(current == .localSuccess(json: jsonB, showFallbackNotice: false))
+        #expect(proof.value == 0)
+    }
+
+    @Test @MainActor
+    func emptyCloudRecoveryKeepsEveryTableCellAndCopy() async throws {
+        let text = """
+        TICKET LOCAL
+        Artículo | Cant. | Precio | Importe
+        Pan A|B |  | 46.90 | 46.90
+        Café | 1 | 1,189.00 | 1,189.00
+        TOTAL MXN 1,235.90
+        """
+        let expected: [ReadingBlock] = [
+            .text("TICKET LOCAL"),
+            .table([
+                ["Artículo", "Cant.", "Precio", "Importe"],
+                ["Pan A|B", "", "46.90", "46.90"],
+                ["Café", "1", "1,189.00", "1,189.00"]
+            ]),
+            .text("TOTAL MXN 1,235.90")
+        ]
+        let localJSON = try LocalDocumentExtractor.documentJSON(from: text)
+        let backedUp = try JSONSerialization.data(withJSONObject: [
+            "document": ["document_type": "receipt", "language": "es", "raw_text": text]
+        ])
+        let cases: [(id: String, status: Int, body: Data, local: Bool)] = [
+            ("empty-body", 200, Data(), true),
+            ("null", 200, Data(#"{"document":{"document_type":"receipt","raw_text":null}}"#.utf8), true),
+            ("empty", 200, Data(#"{"document":{"document_type":"receipt","raw_text":""}}"#.utf8), true),
+            ("spaces", 200, Data(#"{"document":{"document_type":"receipt","raw_text":" \t\n "}}"#.utf8), true),
+            ("exhausted", 502, Data(#"{"error":{"code":"extraction_failed"}}"#.utf8), true),
+            ("backup", 200, backedUp, false)
+        ]
+        let image = makeSyntheticImage(width: 96, height: 96, topLeftMarker: true)
+        for sample in cases {
+            let calls = CallCounter()
+            let localCalls = CallCounter()
+            let id = "table-" + sample.id
+            StubURLProtocol.register(id: id) { _ in
+                calls.record()
+                return .init(statusCode: sample.status, headers: ["Content-Type": "application/json"],
+                             body: sample.body, error: nil, delayNanoseconds: 0)
+            }
+            defer { StubURLProtocol.unregister(id: id) }
+            let client = CloudClient(session: makeStubSession(),
+                                     endpoint: URL(string: "https://stub.scanmeia.test/\(id)")!,
+                                     tokenProvider: { "fixture" })
+            let controller = ScanSessionController()
+            let generation = controller.beginScan()
+            defer { controller.finishScan(for: generation) }
+            let outcome = await controller.executeExtraction(
+                image: image, allowCloud: true, generation: generation, locale: "es", cloudClient: client,
+                localExtractor: { _, _ in
+                    localCalls.record()
+                    return localJSON
+                }
+            )
+            #expect(calls.value == 1, "\(id)")
+            #expect(localCalls.value == (sample.local ? 1 : 0), "\(id)")
+            let json: String
+            switch outcome {
+            case .localSuccess(let value, let notice):
+                #expect(sample.local && notice, "\(id)")
+                json = value
+            case .cloudSuccess(let value):
+                #expect(!sample.local, "\(id)")
+                json = value
+            default:
+                Issue.record("No usable result for \(id)")
+                continue
+            }
+            let result = ResultRegexFormatter.present(from: json)
+            #expect(result.transcription == text, "\(id)")
+            #expect(ReadingBlock.parse(result.plainText) == expected, "\(id)")
+            #expect(ExportSnapshot(image: image, json: json).copyText == text, "\(id)")
+        }
     }
 
     @Test @MainActor

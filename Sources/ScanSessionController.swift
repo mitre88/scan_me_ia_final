@@ -113,12 +113,17 @@ enum LocalDocumentExtractor {
         let payload: [String: Any] = [
             "document_type": inferDocumentType(from: cleaned),
             "language": jsonValue(inferLanguage(from: cleaned)),
-            "raw_text": cleaned,
+            "raw_text": text,
             "fields": inferFields(from: cleaned),
             "confidence": 0.58
         ]
         let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
         return String(decoding: data, as: UTF8.self)
+    }
+
+    // Spaces at the edges can be part of an empty first or last table cell.
+    static func transcriptionLine(_ line: String) -> String? {
+        line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : line
     }
 
     static func recognizedText(from image: UIImage, recognitionLanguages: [String]) async throws -> String {
@@ -169,8 +174,7 @@ enum LocalDocumentExtractor {
                             let observations = (request.results as? [VNRecognizedTextObservation]) ?? []
                             let lines = observations.compactMap { observation -> String? in
                                 guard let top = observation.topCandidates(1).first else { return nil }
-                                let line = top.string.trimmingCharacters(in: .whitespacesAndNewlines)
-                                return line.isEmpty ? nil : line
+                                return transcriptionLine(top.string)
                             }
                             box.resume(with: .success(lines.joined(separator: "\n")))
                         }

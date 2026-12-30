@@ -14,6 +14,22 @@ struct CropGeometryTests {
         #expect(wide == CGRect(x: 0, y: 150, width: 200, height: 100))
     }
 
+    @Test func foldedSelectionKeepsAllFourCornersAndItsCenter() {
+        let sizes: [(CGFloat, CGFloat)] = [(16, 20), (20, 44), (44, 44), (120, 18), (17, 140), (100, 92), (240, 360)]
+        for (width, height) in sizes {
+            let rect = CGRect(x: 32, y: 48, width: width, height: height)
+            for corner in CropGeometry.Handle.allCases where corner != .move {
+                let point = corner.point(in: rect)
+                #expect(CropGeometry.handle(at: point, in: rect) == corner)
+            }
+            let center = CGPoint(x: rect.midX, y: rect.midY)
+            #expect(CropGeometry.handle(at: center, in: rect) == .move)
+            let outside = CGPoint(x: rect.maxX + 23, y: rect.maxY + 23)
+            #expect(CropGeometry.handle(at: outside, in: rect) == nil)
+        }
+        #expect(CropGeometry.handle(at: .zero, in: .zero) == nil)
+    }
+
     @Test func translationIsRelativeToGestureStartAndBounded() {
         let size = CGSize(width: 400, height: 400)
         let start = CropGeometry.drag(CropGeometry.whole, handle: .topLeft,

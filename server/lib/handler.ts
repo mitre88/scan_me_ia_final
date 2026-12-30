@@ -96,6 +96,8 @@ export function createHandler({ identifyCaller, isRateLimited, providers, budget
           attemptTimeoutMs,
           request.signal,
         );
+        // A successful response and a disconnect can settle in the same turn.
+        if (request.signal.aborted) break;
         // A metadata-only response must fall through to the next provider or local OCR.
         if (!document.raw_text?.trim()) throw new Error("Missing transcription");
         console.log("scan", provider.name, "ok", Date.now() - started);

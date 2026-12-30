@@ -118,7 +118,6 @@ struct ExportSnapshot: Sendable {
         memoLock.unlock()
 
         let computed = ResultRegexFormatter.present(from: trimmedJSON).plainText
-            .trimmingCharacters(in: .whitespacesAndNewlines)
 
         memoLock.lock()
         lastRawJSON = trimmedJSON

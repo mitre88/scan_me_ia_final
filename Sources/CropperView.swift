@@ -51,13 +51,8 @@ struct CropperView: View {
 
     private func updated(_ gesture: DragGesture.Value, photo: CGRect) -> CGRect {
         let rect = CropGeometry.frame(selection, in: photo)
-        let start = gesture.startLocation
-        let handle = CropGeometry.Handle.allCases.first { handle in
-            let p = handle.point(in: rect)
-            return handle != .move && abs(p.x - start.x) <= 22 && abs(p.y - start.y) <= 22
-        }
-        guard handle != nil || rect.contains(start) else { return selection }
-        return CropGeometry.drag(selection, handle: handle ?? .move, by: gesture.translation, in: photo.size)
+        guard let handle = CropGeometry.handle(at: gesture.startLocation, in: rect) else { return selection }
+        return CropGeometry.drag(selection, handle: handle, by: gesture.translation, in: photo.size)
     }
 
     private func adjustment(_ key: String, _ value: CGFloat, _ handle: CropGeometry.Handle,

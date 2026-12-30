@@ -31,14 +31,27 @@ describe("extract", () => {
     expect(await response.json()).toEqual({ document });
   });
 
-  it.each([null, "", " \t\n "])("tries the backup for a missing transcription %#", async (raw_text) => {
-    const first = { name: "first", extract: vi.fn(async () => ({ ...document, raw_text })) };
-    const second = ok("second");
-    const response = await call({ providers: [first, second] });
-    expect(first.extract).toHaveBeenCalledOnce();
-    expect(second.extract).toHaveBeenCalledOnce();
+  it.each([null, "", " \t\n "])("keeps repeated prices and separators from the backup %#", async (raw_text) => {
+    const text = [
+      "TICKET LOCAL",
+      "Artículo | Cant. | Precio | Importe",
+      "Pan A|B |  | 46.90 | 46.90",
+      "Café | 1 | 1,189.00 | 1,189.00",
+      "TOTAL MXN 1,235.90",
+    ].join("\n");
+    const order: string[] = [];
+    const first = { name: "first", extract: async () => {
+      order.push("first");
+      return { ...document, raw_text, notes: "discard me" };
+    } };
+    const backup = { name: "backup", extract: async () => {
+      order.push("backup");
+      return { ...document, raw_text: text };
+    } };
+    const response = await call({ providers: [first, backup] });
+    expect(order).toEqual(["first", "backup"]);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ document });
+    expect(await response.json()).toEqual({ document: { ...document, raw_text: text } });
   });
 
   it("signals extraction failure for local recovery if neither provider returns text", async () => {
@@ -248,6 +261,42 @@ describe("extract", () => {
 
     expect(response.status).toBe(502);
     expect(second.extract).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { stage: "primary", queued: false }, { stage: "backup", queued: false },
+    { stage: "primary", queued: true }, { stage: "backup", queued: true },
+  ])("drops a late success from $stage after disconnect (queued=$queued)", async ({ stage, queued }) => {
+    const ac = new AbortController();
+    const late = {
+      name: "late",
+      extract: vi.fn(async () => {
+        if (queued) {
+          await Promise.resolve();
+          queueMicrotask(() => ac.abort());
+        } else {
+          ac.abort();
+        }
+        return document;
+      }),
+    };
+    const empty = { name: "empty", extract: vi.fn(async () => ({ ...document, raw_text: "" })) };
+    const unused = ok("unused");
+    const handler = createHandler({
+      identifyCaller: async () => "fixture",
+      isRateLimited: async () => false,
+      providers: stage === "primary" ? [late, unused] : [empty, late, unused],
+    });
+    const response = await handler(new Request("https://example.test/api/extract", {
+      method: "POST", headers: { Authorization: "Bearer good" },
+      body: JSON.stringify(valid), signal: ac.signal,
+    }));
+    expect(ac.signal.aborted).toBe(true);
+    expect(empty.extract).toHaveBeenCalledTimes(stage === "primary" ? 0 : 1);
+    expect(late.extract).toHaveBeenCalledOnce();
+    expect(unused.extract).not.toHaveBeenCalled();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: { code: "extraction_failed" } });
   });
 
   it("rejects oversized authorization headers quickly", async () => {

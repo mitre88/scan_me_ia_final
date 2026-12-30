@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ScanMeIA
 
@@ -11,6 +12,44 @@ struct ResultRegexFormatterTests {
         #expect(result.fields.last?.value == text)
         #expect(result.fields.first?.value != "contract")
         #expect(result.copyText.contains(text))
+    }
+
+    @Test func edgeCellsSurviveCloudLocalCopyAndTXT() throws {
+        let samples: [[[String]]] = [
+            [["", "1", "46.90", "46.90"], ["Pan", "1", "46.90", ""]],
+            [["Producto", "Cant.", "Precio", "Importe"], ["", "2", "28.50", "57.00"], ["Café", "1", "189.00", ""]],
+            [["", "1", "1,189.00", "1,189.00"], ["Pan A|B", "", "46.90", "46.90"]],
+            [["Producto", "Cant.", "Precio", "Importe"], ["", "1", "46.90", ""], ["Pan A|B", "", "1,189.00", "1,189.00"]],
+            [["Producto", "Cant.", "Precio", "Importe"], ["Café", "1", "189.00", "189.00"]],
+            [["", "1", "74,25 €", "74,25 €"], ["Thé", "1", "11,20 €", ""]]
+        ]
+        for rows in samples {
+            let lines = rows.map { $0.joined(separator: " | ") }
+            let original = lines.joined(separator: "\n")
+            let fromVision = lines.compactMap { LocalDocumentExtractor.transcriptionLine($0) }
+            let local = try LocalDocumentExtractor.documentJSON(from: fromVision.joined(separator: "\n"))
+            let document: [String: Any] = [
+                "document_type": "receipt", "raw_text": original,
+                "fields": ["raw_text": "stale", "full_name": "  Ada  "]
+            ]
+            let data = try JSONSerialization.data(withJSONObject: document)
+            let cloud = String(decoding: data, as: UTF8.self)
+            for json in [cloud, local] {
+                let result = ResultRegexFormatter.present(from: json)
+                #expect(result.transcription == original)
+                #expect(ReadingBlock.parse(result.plainText) == [.table(rows)])
+                let export = ExportSnapshot(image: nil, json: json)
+                #expect(Data(export.copyText.utf8) == Data(original.utf8))
+            }
+            let details = ResultRegexFormatter.present(from: cloud).details
+            #expect(details.first(where: { $0.id == "full_name" })?.value == "Ada")
+        }
+        #expect(LocalDocumentExtractor.transcriptionLine(" \t ") == nil)
+        #expect(throws: LocalExtractionError.noText) {
+            _ = try LocalDocumentExtractor.documentJSON(from: " \r\n\t ")
+        }
+        let blank = ResultRegexFormatter.present(from: #"{"raw_text":"  \n\t "}"#)
+        #expect(blank.transcription == nil)
     }
 
     @Test func emptyInputHasNoFields() {
