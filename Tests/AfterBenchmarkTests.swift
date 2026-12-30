@@ -212,12 +212,9 @@ private struct AfterExportRedrawHost: View {
 
 @Suite(.serialized)
 struct AfterBenchmarkTests {
-    @Test @MainActor
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SCANMEIA_RUN_BENCHMARK"] == "1")) @MainActor
     func captureAfterMetricsAndVerifyOCR() async throws {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["SCANMEIA_RUN_BENCHMARK"] == "1" else {
-            return
-        }
         var firstTestTV = timeval()
         gettimeofday(&firstTestTV, nil)
         let launchToBundleLoadMs = afterProcessLaunchElapsedMs(until: afterBundleLoadTimeval)
@@ -505,7 +502,8 @@ struct AfterBenchmarkTests {
         var cloudSampleResults: [String: [String: Any]] = [:]
         let apiURLFile = samplesDir.appendingPathComponent("api-url")
         let devTokenFile = samplesDir.appendingPathComponent("dev-token")
-        if let rawURL = try? String(contentsOf: apiURLFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+        if environment["SCANMEIA_LIVE_BENCHMARK"] == "1",
+           let rawURL = try? String(contentsOf: apiURLFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
            let rawToken = try? String(contentsOf: devTokenFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
            !rawURL.isEmpty,
            !rawToken.isEmpty,
