@@ -66,6 +66,48 @@ final class ScreenTourTests: XCTestCase {
         XCTAssertTrue(app.buttons["Resultado copiado"].firstMatch.waitForExistence(timeout: 3))
     }
 
+    /// The path a new customer follows, without debug shortcuts, so it also runs in a Release build.
+    /// The photo library must contain the sample contract.
+    func testLibraryToLocalResult() throws {
+        let samples = try samplesDirectory()
+        try XCTSkipIf(samples.isEmpty)
+        let app = XCUIApplication()
+        app.launchArguments = ["-app.language", "es"]
+        app.launch()
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH[c] 'Foto' OR label BEGINSWITH[c] 'Photo'"))
+        let copy = app.buttons["Copiar"].firstMatch
+        for newestFirst in [true, false] {
+            let library = app.buttons["Elegir una foto"].firstMatch
+            XCTAssertTrue(library.waitForExistence(timeout: 15))
+            library.tap()
+            XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 20), "The photo library must open")
+            let count = photos.count
+            photos.element(boundBy: newestFirst ? 0 : count - 1).tap()
+            let scan = app.buttons["Escanear"].firstMatch
+            XCTAssertTrue(scan.waitForExistence(timeout: 15), "The chosen photo must reach the crop screen")
+            keep("library-crop")
+            scan.tap()
+            let local = app.buttons["Continuar solo local"].firstMatch
+            if local.waitForExistence(timeout: 5) {
+                keep("library-consent")
+                local.tap()
+            }
+            if copy.waitForExistence(timeout: 30),
+               app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'ARRENDAMIENTO'")).firstMatch.exists { break }
+            app.buttons["Nuevo escaneo"].firstMatch.tap()
+            app.buttons["Nuevo escaneo"].allElementsBoundByIndex.last?.tap()
+        }
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] 'ARRENDAMIENTO'")).firstMatch.exists)
+        keep("library-result")
+        app.buttons["Exportar"].firstMatch.tap()
+        let pdf = app.buttons["PDF"].firstMatch
+        XCTAssertTrue(pdf.waitForExistence(timeout: 5))
+        pdf.tap()
+        // The system share sheet opens only when the app can produce the file.
+        XCTAssertTrue(app.otherElements["ActivityListView"].firstMatch.waitForExistence(timeout: 20), "The share sheet must open")
+        keep("library-share")
+    }
+
     private func tour(_ states: [String], language: String, suffix: String = "light", extra: [String] = []) throws {
         let samples = try samplesDirectory()
         let copy = try XCTUnwrap(copies[language])
