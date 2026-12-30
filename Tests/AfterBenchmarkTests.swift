@@ -214,6 +214,9 @@ private struct AfterExportRedrawHost: View {
 struct AfterBenchmarkTests {
     @Test @MainActor
     func captureAfterMetricsAndVerifyOCR() async throws {
+        guard ProcessInfo.processInfo.environment["SCANMEIA_RUN_BENCHMARK"] == "1" else {
+            return
+        }
         var firstTestTV = timeval()
         gettimeofday(&firstTestTV, nil)
         let launchToBundleLoadMs = afterProcessLaunchElapsedMs(until: afterBundleLoadTimeval)

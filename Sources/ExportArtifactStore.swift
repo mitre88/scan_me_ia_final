@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreTransferable
 import Foundation
+import ObjectiveC
 import UIKit
 import UniformTypeIdentifiers
 
@@ -16,14 +17,49 @@ enum ExportFormat: String, Sendable, CaseIterable {
 }
 
 struct ExportResultToken: Hashable, Sendable {
-    let imageIdentity: UInt
+    let imageRevision: UInt64
     let pixelWidth: Int
     let pixelHeight: Int
     let orientationRaw: Int
     let trimmedJSON: String
 
     var hasAnyContent: Bool {
-        imageIdentity != 0 || !trimmedJSON.isEmpty
+        imageRevision != 0 || !trimmedJSON.isEmpty
+    }
+}
+
+/// Assigns a strictly monotonic 64-bit stamp to each UIImage instance so pointer-address reuse after deallocation
+/// can never collide with a previous person's document.
+enum ScanImageIdentity {
+    private final class StampBox: NSObject {
+        let revision: UInt64
+        init(revision: UInt64) {
+            self.revision = revision
+        }
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var nextRevision: UInt64 = 0
+    nonisolated(unsafe) private static let associatedKey = UnsafeRawPointer(
+        UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    )
+
+    static func revision(for image: UIImage) -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = objc_getAssociatedObject(image, associatedKey) as? StampBox {
+            return existing.revision
+        }
+        nextRevision &+= 1
+        let assigned = nextRevision == 0 ? 1 : nextRevision
+        nextRevision = assigned
+        objc_setAssociatedObject(
+            image,
+            associatedKey,
+            StampBox(revision: assigned),
+            .OBJC_ASSOCIATION_RETAIN_NONATOMIC
+        )
+        return assigned
     }
 }
 
@@ -33,7 +69,7 @@ struct ExportSnapshot: Sendable {
     let copyText: String
     let token: ExportResultToken
 
-    var canExportImage: Bool { token.imageIdentity != 0 }
+    var canExportImage: Bool { token.imageRevision != 0 }
     var canExportJSON: Bool { !trimmedJSON.isEmpty }
     var canExportTXT: Bool { !copyText.isEmpty }
     var hasExportableData: Bool { canExportImage || canExportJSON || canExportTXT }
@@ -45,14 +81,9 @@ struct ExportSnapshot: Sendable {
 
         if let image, let dims = DocumentImagePipeline.uprightPixelDimensions(of: image) {
             self.image = image
-            let id: UInt
-            if let cg = image.cgImage {
-                id = UInt(bitPattern: ObjectIdentifier(cg))
-            } else {
-                id = UInt(bitPattern: ObjectIdentifier(image))
-            }
+            let rev = ScanImageIdentity.revision(for: image)
             self.token = ExportResultToken(
-                imageIdentity: id,
+                imageRevision: rev,
                 pixelWidth: dims.width,
                 pixelHeight: dims.height,
                 orientationRaw: image.imageOrientation.rawValue,
@@ -61,7 +92,7 @@ struct ExportSnapshot: Sendable {
         } else {
             self.image = nil
             self.token = ExportResultToken(
-                imageIdentity: 0,
+                imageRevision: 0,
                 pixelWidth: 0,
                 pixelHeight: 0,
                 orientationRaw: 0,
@@ -180,6 +211,10 @@ actor ExportArtifactStore {
 
     func evictInMemoryCache() {
         cachedFilteredCGImage = nil
+    }
+
+    func performLaunchCleanup() {
+        performStartupCleanupIfNeeded()
     }
 
     func purgeAllTemporaryFiles() {

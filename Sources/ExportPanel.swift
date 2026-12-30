@@ -61,11 +61,6 @@ struct ExportPanel: View {
                 await ExportArtifactStore.shared.invalidateIfDifferent(from: newToken)
             }
         }
-        .onDisappear {
-            Task {
-                await ExportArtifactStore.shared.purgeAllTemporaryFiles()
-            }
-        }
     }
 
     @ViewBuilder

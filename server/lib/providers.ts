@@ -10,7 +10,7 @@ export interface Provider {
 }
 
 const request = "Extract the data from this document.";
-const standaloneTimeoutMs = 45_000;
+const standaloneTimeoutMs = 52_000;
 
 export function anthropicProvider(): Provider {
   const client = new Anthropic({ maxRetries: 0, timeout: standaloneTimeoutMs });

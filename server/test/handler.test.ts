@@ -70,6 +70,52 @@ describe("extract", () => {
     expect(provider.extract).not.toHaveBeenCalled();
   });
 
+  it("uses 30 s for the primary and gives the fallback the rest of the 52 s by default", async () => {
+    vi.useFakeTimers();
+    try {
+      let primaryAbortedAtMs = -1;
+      let fallbackAbortedAtMs = -1;
+      const startedAt = Date.now();
+
+      const hungPrimary = {
+        name: "anthropic",
+        extract: vi.fn((_img, _loc, signal?: AbortSignal) => new Promise<ExtractedDocument>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            primaryAbortedAtMs = Date.now() - startedAt;
+            reject(new Error("primary timed out"));
+          }, { once: true });
+        })),
+      };
+      const hungFallback = {
+        name: "openai",
+        extract: vi.fn((_img, _loc, signal?: AbortSignal) => new Promise<ExtractedDocument>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            fallbackAbortedAtMs = Date.now() - startedAt;
+            reject(new Error("fallback timed out"));
+          }, { once: true });
+        })),
+      };
+
+      const pending = call({ providers: [hungPrimary, hungFallback] });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(primaryAbortedAtMs).toBe(-1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(primaryAbortedAtMs).toBe(30_000);
+      expect(hungFallback.extract).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(21_999);
+      expect(fallbackAbortedAtMs).toBe(-1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      const response = await pending;
+      expect(fallbackAbortedAtMs).toBe(52_000);
+      expect(response.status).toBe(502);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reserves time budget for the fallback provider when the primary hangs", async () => {
     let primaryAborted = false;
     const hungPrimary = {
@@ -86,7 +132,7 @@ describe("extract", () => {
     const started = Date.now();
     const response = await call({
       providers: [hungPrimary, fallback],
-      budget: { totalMs: 160, primaryCapMs: 60, fallbackReserveMs: 80 },
+      budget: { totalMs: 156, primaryCapMs: 90, fallbackReserveMs: 45 },
     });
     const elapsed = Date.now() - started;
 

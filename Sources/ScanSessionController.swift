@@ -357,6 +357,9 @@ final class ScanSessionController {
     private var observers: [NSObjectProtocol] = []
 
     init() {
+        Task {
+            await ExportArtifactStore.shared.performLaunchCleanup()
+        }
         let nc = NotificationCenter.default
         observers.append(
             nc.addObserver(
@@ -524,9 +527,13 @@ final class ScanSessionController {
     private func beginBackgroundAssertion(for targetGeneration: UInt64) {
         let app = UIApplication.shared
         backgroundTaskID = app.beginBackgroundTask(withName: "com.mitre88.scanmeia.extract") { [weak self] in
-            Task { @MainActor in
-                guard let self, self.generation == targetGeneration else { return }
-                self.cancelActiveScan()
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.generation == targetGeneration {
+                    self.cancelActiveScan()
+                } else {
+                    self.endBackgroundAssertion()
+                }
             }
         }
     }

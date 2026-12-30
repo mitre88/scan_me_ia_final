@@ -252,6 +252,7 @@ struct RootView: View {
                 if let display = selectedImage {
                     CropperView(image: display) { result in
                         cancelExtraction()
+                        Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
                         cropped = result
                     }
                     .frame(height: 360)
@@ -559,6 +560,7 @@ struct RootView: View {
 
     private func applyNewImage(_ newImage: UIImage) {
         cancelExtraction()
+        Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
         let prepared = DocumentImagePipeline.normalizeForIntake(newImage) ?? newImage
         withAnimation(AppMotion.quickSpring) {
             image = prepared

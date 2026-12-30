@@ -6,7 +6,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 enum DocumentImagePipeline {
-    static let maxIntakePixelDimension: Int = 2_400
+    static let maxIntakePixelDimension: Int = 3_200
     static let maxUploadPixelDimension: Int = 1_600
     static let preferredUploadBytes: Int = 1_800_000
     static let minVisionPixelDimension: Int = 3

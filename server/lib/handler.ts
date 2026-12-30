@@ -8,10 +8,11 @@ const maxRequestBytes = 4_500_000;
 const maxAuthHeaderCharacters = 16_384;
 
 // Keep worst-case execution safely below Vercel's 60 s maxDuration and client URLSession timeout.
+// Primary gets up to 30 s; fallback gets the remaining share of the 52 s total budget.
 const defaultTotalBudgetMs = 52_000;
-const defaultPrimaryCapMs = 23_000;
-const defaultFallbackReserveMs = 24_000;
-const defaultSingleProviderCapMs = 45_000;
+const defaultPrimaryCapMs = 30_000;
+const defaultFallbackReserveMs = 15_000;
+const defaultSingleProviderCapMs = 52_000;
 
 const BodySchema = z.object({
   image: z
@@ -45,9 +46,9 @@ const failure = (status: number, code: string) => reply(status, { error: { code 
 
 export function createHandler({ identifyCaller, isRateLimited, providers, budget }: Dependencies) {
   const totalMs = budget?.totalMs ?? defaultTotalBudgetMs;
-  const primaryCapMs = budget?.primaryCapMs ?? Math.min(defaultPrimaryCapMs, Math.floor(totalMs * 0.5));
-  const fallbackReserveMs = budget?.fallbackReserveMs ?? Math.min(defaultFallbackReserveMs, Math.floor(totalMs * 0.5));
-  const singleCapMs = budget?.singleProviderCapMs ?? Math.min(defaultSingleProviderCapMs, totalMs);
+  const primaryCapMs = budget?.primaryCapMs ?? Math.min(defaultPrimaryCapMs, Math.floor((totalMs * 30) / 52));
+  const fallbackReserveMs = budget?.fallbackReserveMs ?? Math.min(defaultFallbackReserveMs, Math.floor((totalMs * 15) / 52));
+  const singleCapMs = budget?.singleProviderCapMs ?? totalMs;
   const minAttemptMs = Math.min(1_500, Math.max(10, Math.floor(totalMs * 0.1)));
 
   return async function handle(request: Request): Promise<Response> {

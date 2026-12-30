@@ -140,24 +140,54 @@ struct CloudClient: Sendable {
         return jws
     }
 
-    private static func runWithTimeout<T: Sendable>(
+    static func runWithTimeout<T: Sendable>(
         seconds: Double,
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
+        try Task.checkCancellation()
         let clampedNs = UInt64(max(0.01, seconds) * 1_000_000_000)
-        return try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask {
-                try await operation()
+        let boxHolder = TimeoutContinuationHolder<T>()
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let box = OnceVisionContinuationBox<T>(continuation)
+                boxHolder.set(box)
+
+                if Task.isCancelled {
+                    box.cancel()
+                    return
+                }
+
+                let timerHolder = TaskReferenceHolder()
+                let worker = Task.detached(priority: .userInitiated) {
+                    do {
+                        let value = try await operation()
+                        timerHolder.cancel()
+                        box.resume(with: .success(value))
+                    } catch {
+                        timerHolder.cancel()
+                        box.resume(with: .failure(error))
+                    }
+                }
+
+                let timer = Task.detached(priority: .userInitiated) {
+                    do {
+                        try await Task.sleep(nanoseconds: clampedNs)
+                        worker.cancel()
+                        box.resume(with: .failure(ClientError.receiptTimeout))
+                    } catch {
+                        // Cancelled because worker or parent cancellation finished first.
+                    }
+                }
+                timerHolder.set(timer)
+
+                box.setCancelAction {
+                    worker.cancel()
+                    timer.cancel()
+                }
             }
-            group.addTask {
-                try await Task.sleep(nanoseconds: clampedNs)
-                throw ClientError.receiptTimeout
-            }
-            guard let first = try await group.next() else {
-                throw ClientError.receiptTimeout
-            }
-            group.cancelAll()
-            return first
+        } onCancel: {
+            boxHolder.get()?.cancel()
         }
     }
 
@@ -225,5 +255,51 @@ private actor AppTransactionTokenCache {
 
     func invalidate() {
         jws = nil
+    }
+}
+
+private final class TimeoutContinuationHolder<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var box: OnceVisionContinuationBox<T>?
+
+    func set(_ newBox: OnceVisionContinuationBox<T>) {
+        lock.lock()
+        box = newBox
+        lock.unlock()
+    }
+
+    func get() -> OnceVisionContinuationBox<T>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return box
+    }
+}
+
+private final class TaskReferenceHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+    private var cancelled = false
+
+    func set(_ newTask: Task<Void, Never>) {
+        var cancelNow = false
+        lock.lock()
+        if cancelled {
+            cancelNow = true
+        } else {
+            task = newTask
+        }
+        lock.unlock()
+        if cancelNow {
+            newTask.cancel()
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let active = task
+        task = nil
+        lock.unlock()
+        active?.cancel()
     }
 }

@@ -59,11 +59,13 @@ extension RootView {
 
         switch outcome {
         case .cloudSuccess(let json):
+            Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
             extractedJSON = json
             error = nil
             notice = nil
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         case .localSuccess(let json, let showFallbackNotice):
+            Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
             extractedJSON = json
             error = nil
             notice = showFallbackNotice ? L10n.t("notice.local_fallback") : nil

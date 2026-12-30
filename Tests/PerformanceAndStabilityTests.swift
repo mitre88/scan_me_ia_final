@@ -228,6 +228,18 @@ struct PerformanceAndStabilityTests {
         await ExportArtifactStore.shared.evictInMemoryCache()
         #expect(await ExportArtifactStore.shared.hasCachedFilteredImageForTesting() == false)
 
+        // Unmounting ExportPanel (e.g. closing an export sheet while receiving app reads the file) must NOT purge active files.
+        await MainActor.run {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            let host = UIHostingController(rootView: ExportPanel(json: json, image: image))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.layoutIfNeeded()
+            window.rootViewController = nil
+        }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        #expect(FileManager.default.fileExists(atPath: pdfURL1.path))
+
         // Resetting to empty snapshot deletes all temporary files immediately.
         let emptySnapshot = ExportSnapshot(image: nil, json: "")
         await ExportArtifactStore.shared.invalidateIfDifferent(from: emptySnapshot.token)
@@ -235,10 +247,49 @@ struct PerformanceAndStabilityTests {
         #expect(!FileManager.default.fileExists(atPath: pdfURL1.path))
     }
 
+    @Test
+    func exportResultTokenUsesNeverReusedMonotonicIdentityAcrossEqualSizedImages() async throws {
+        await ExportArtifactStore.shared.purgeAllTemporaryFiles()
+
+        var firstRevision: UInt64 = 0
+        var firstPNGData = Data()
+        try await {
+            let imageA = makeSyntheticImage(width: 400, height: 400, topLeftMarker: true)
+            let snapA = ExportSnapshot(image: imageA, json: "")
+            firstRevision = snapA.token.imageRevision
+            let urlA = try await ExportArtifactStore.shared.exportFileURL(for: .png, snapshot: snapA)
+            firstPNGData = try Data(contentsOf: urlA)
+        }()
+
+        // Distinct image of identical dimensions and identical empty JSON must get a higher revision and never return imageA's file.
+        let imageB = makeSyntheticImage(width: 400, height: 400, topLeftMarker: false)
+        let snapB = ExportSnapshot(image: imageB, json: "")
+        #expect(snapB.token.imageRevision > firstRevision)
+        #expect(snapB.token != ExportResultToken(
+            imageRevision: firstRevision,
+            pixelWidth: 400,
+            pixelHeight: 400,
+            orientationRaw: imageB.imageOrientation.rawValue,
+            trimmedJSON: ""
+        ))
+
+        let urlB = try await ExportArtifactStore.shared.exportFileURL(for: .png, snapshot: snapB)
+        let secondPNGData = try Data(contentsOf: urlB)
+        #expect(secondPNGData != firstPNGData)
+
+        await ExportArtifactStore.shared.purgeAllTemporaryFiles()
+    }
+
     // MARK: - Suspect 3 & 7: ImageIO Downsampling, EXIF Orientation, Huge & Tiny Images
 
     @Test
     func downsamplesOversizedPhotosAndNormalizesEXIFOrientation() throws {
+        #expect(DocumentImagePipeline.maxIntakePixelDimension == 3_200)
+        let photo12MP = makeSyntheticImage(width: 4_032, height: 3_024)
+        let downsampled12MP = try #require(DocumentImagePipeline.normalizeForIntake(photo12MP))
+        #expect(downsampled12MP.cgImage?.width == 3_200)
+        #expect(downsampled12MP.cgImage?.height == 2_400)
+
         // 400 x 200 raw image tagged EXIF .right (6 -> 90 CW) should become 200 x 400 upright (.up),
         // with raw top-left black marker rotated to top-right.
         let rotatedJPEG = try makeEXIFRotatedJPEGData(width: 400, height: 200, exifOrientation: 6)
@@ -350,16 +401,37 @@ struct PerformanceAndStabilityTests {
             #expect(err.code == .notConnectedToInternet)
         }
 
-        // Stuck AppTransaction token provider times out promptly instead of hanging forever
+        // Non-cancellable stuck token provider (ignores Swift task cancellation for 3.0 s) must time out at ~0.15 s
         let t0 = ContinuousClock.now
         await #expect(throws: CloudClient.ClientError.receiptTimeout) {
-            _ = try await client(id: "receipt-hang", timeout: 0.08, token: {
-                try await Task.sleep(nanoseconds: 10_000_000_000)
-                return "never"
+            _ = try await client(id: "receipt-hang", timeout: 0.15, token: {
+                await withCheckedContinuation { cont in
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 3.0) {
+                        cont.resume(returning: "late-token")
+                    }
+                }
             }).extract(from: img, locale: "es")
         }
         let elapsed = ContinuousClock.now - t0
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .milliseconds(800))
+
+        // Parent cancellation must also resume immediately even when token provider ignores cancellation
+        let tCancel0 = ContinuousClock.now
+        let parentTask = Task {
+            try await client(id: "receipt-cancel", timeout: 5.0, token: {
+                await withCheckedContinuation { cont in
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 3.0) {
+                        cont.resume(returning: "late-token")
+                    }
+                }
+            }).extract(from: img, locale: "es")
+        }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        parentTask.cancel()
+        await #expect(throws: CancellationError.self) {
+            _ = try await parentTask.value
+        }
+        #expect((ContinuousClock.now - tCancel0) < .milliseconds(800))
     }
 
     // MARK: - Suspect 5: Vision Double-Resume Crash Prevention & Cancellation
