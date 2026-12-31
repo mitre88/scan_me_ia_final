@@ -213,4 +213,14 @@ enum ReadingBlock: Equatable {
         finishTable()
         return blocks
     }
+
+    /// Only for text read on the iPhone. In a cloud result an empty cell is blank on paper.
+    static func replacingUnreadCells(in text: String, mark: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").map { line in
+            let cells = line.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard cells.count > 1 else { return line }
+            return cells.map { $0.isEmpty ? mark : $0 }.joined(separator: " | ")
+        }
+        .joined(separator: "\n")
+    }
 }

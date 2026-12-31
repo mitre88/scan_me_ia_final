@@ -4,6 +4,11 @@ import SwiftUI
 /// Fall back to labelled rows when the entire grid cannot fit.
 struct ScanTable: View {
     let rows: [[String]]
+    /// Local reading leaves a cell empty when it is unsure. The cloud leaves it empty
+    /// when the paper is blank and writes [?] for what it cannot read.
+    var marksUnread = false
+
+    private var unreadMark: String { marksUnread ? L10n.t("table.cell.unread") : "" }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -18,8 +23,10 @@ struct ScanTable: View {
             ForEach(rows.indices, id: \.self) { row in
                 GridRow {
                     ForEach(rows[row].indices, id: \.self) { column in
-                        Text(verbatim: rows[row][column])
+                        let value = rows[row][column]
+                        Text(verbatim: value.isEmpty ? unreadMark : value)
                             .font(.body.monospacedDigit())
+                            .foregroundStyle(value.isEmpty ? Theme.muted : Theme.ink)
                             .fixedSize()
                             .padding(.vertical, 10)
                             .textSelection(.enabled)
@@ -38,7 +45,7 @@ struct ScanTable: View {
             ForEach(body.indices, id: \.self) { row in
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(body[row].indices, id: \.self) { column in
-                        Text(verbatim: Self.line(body[row], column: column, header: header))
+                        Text(verbatim: Self.line(body[row], column: column, header: header, unreadMark: unreadMark))
                             .font(column == 0 ? .body.weight(.semibold) : .body.monospacedDigit())
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
@@ -61,8 +68,9 @@ struct ScanTable: View {
         return first
     }
 
-    static func line(_ row: [String], column: Int, header: [String]?) -> String {
-        guard let header, header.indices.contains(column) else { return row[column] }
-        return "\(header[column]): \(row[column])"
+    static func line(_ row: [String], column: Int, header: [String]?, unreadMark: String = "") -> String {
+        let value = row[column].isEmpty ? unreadMark : row[column]
+        guard let header, header.indices.contains(column) else { return value }
+        return "\(header[column]): \(value)"
     }
 }

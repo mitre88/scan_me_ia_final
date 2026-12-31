@@ -4,7 +4,7 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "cleanUrls": true,
-  "functions": { "api/extract.ts": { "maxDuration": 60 } },
+  "functions": { "api/extract.ts": { "maxDuration": 60, "supportsCancellation": true } },
   "headers": [
     {
       "source": "/(.*)",

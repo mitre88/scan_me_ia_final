@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -20,6 +21,7 @@ struct RootView: View {
     @State var image: UIImage?
     @State var cropped: UIImage?
     @State private var showingCamera = false
+    @State private var showingCameraDenied = false
     @State private var showingLibrary = false
     @State private var photoSelection = PhotoSelection()
     @State private var showingCloudConsent = false
@@ -119,7 +121,7 @@ struct RootView: View {
             }) { cloudConsentSheet }
             .sheet(isPresented: $showingExport) {
                 NavigationStack {
-                    ExportPanel(json: extractedJSON, image: cropped ?? image)
+                    ExportPanel(json: extractedJSON, image: cropped ?? image, notice: notice)
                         .background(Theme.paper)
                         .navigationTitle(L10n.t("export.title"))
                         .navigationBarTitleDisplayMode(.inline)
@@ -133,6 +135,10 @@ struct RootView: View {
             }
             .onAppear {
                 #if DEBUG
+                if image == nil,
+                   UserDefaults.standard.string(forKey: "SCAN_SAMPLE_STATE") == "camera_denied" {
+                    showingCameraDenied = true
+                }
                 if image == nil,
                    let path = UserDefaults.standard.string(forKey: "SCAN_SAMPLE_IMAGE"),
                    let sample = DocumentImagePipeline.loadDownsampledImage(from: URL(fileURLWithPath: path)) {
@@ -183,6 +189,20 @@ struct RootView: View {
                 PlaceholderCard()
                 VStack(spacing: 12) {
                     if let error { failure(error) }
+                    if showingCameraDenied {
+                        VStack(spacing: 10) {
+                            failure(L10n.t("camera.denied"))
+                            Button {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Label(L10n.t("camera.open_settings"), systemImage: "gear")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(SecondarySoftButtonStyle())
+                        }
+                    }
                     if isCameraAvailable {
                         Button { openPicker(camera: true) } label: {
                             Label(L10n.t("start.camera"), systemImage: "camera.fill")
@@ -317,7 +337,7 @@ struct RootView: View {
         return ScanReader(result: result, image: image, wide: wide, notice: notice)
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    UIPasteboard.general.string = result.plainText
+                    UIPasteboard.general.string = ExportSnapshot.formatExportText(result.plainText, notice: notice, unreadMark: L10n.t("table.cell.unread"))
                     didCopy = true
                     UIAccessibility.post(notification: .announcement, argument: L10n.t("result.copied"))
                 } label: {
@@ -396,7 +416,29 @@ struct RootView: View {
     private func openPicker(camera: Bool) {
         photoSelection.invalidate()
         error = nil
-        if camera { showingCamera = true } else { showingLibrary = true }
+        showingCameraDenied = false
+        guard camera else {
+            showingLibrary = true
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .denied, .restricted:
+            showingCameraDenied = true
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                Task { @MainActor in
+                    if granted {
+                        showingCamera = true
+                    } else {
+                        showingCameraDenied = true
+                    }
+                }
+            }
+        case .authorized:
+            showingCamera = true
+        @unknown default:
+            showingCamera = true
+        }
     }
 
     private func receivePhoto(_ document: UIImage?) {
@@ -417,6 +459,7 @@ struct RootView: View {
         extractedJSON = ""
         error = nil
         notice = nil
+        showingCameraDenied = false
         didCopy = false
     }
 

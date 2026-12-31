@@ -56,7 +56,7 @@ extension RootView {
             Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
             extractedJSON = json
             error = nil
-            notice = showFallbackNotice ? L10n.t("notice.local_fallback") : nil
+            notice = L10n.t(showFallbackNotice ? "notice.local_fallback" : "notice.local_only")
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         case .failure(let message):
             error = message

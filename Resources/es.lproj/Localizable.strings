@@ -16,7 +16,7 @@
 "privacy.sheet.data_title" = "Datos enviados";
 "privacy.sheet.data_body" = "Cada escaneo en la nube envía la imagen, que puede contener datos personales, el idioma de la app y un comprobante firmado por Apple para validar la descarga y limitar abusos.";
 "privacy.sheet.provider_title" = "Quién recibe los datos";
-"privacy.sheet.provider_body" = "Nuestro servidor en Vercel envía la imagen a Anthropic y, si falla, puede enviarla a OpenAI. Nuestro servidor no guarda la imagen. Estos proveedores pueden conservarla por tiempo limitado por seguridad.";
+"privacy.sheet.provider_body" = "Nuestro servidor en Vercel envía la imagen a Anthropic. Si no está disponible o falla, puede enviarla a OpenAI. Nuestro servidor no guarda la imagen. Estos proveedores pueden conservarla por tiempo limitado por seguridad.";
 "privacy.sheet.policy_note" = "El modo en la nube es opcional. El modo local mantiene el procesamiento en tu dispositivo.";
 "privacy.sheet.policy_link" = "Leer la política de privacidad";
 "privacy.sheet.consent_note" = "Si eliges Permitir y continuar, autorizas el envío de cada documento que escanees hasta que cambies de modo en Privacidad.";
@@ -95,3 +95,7 @@
 "action.retry" = "Volver a intentar";
 "loading.hint" = "Leyendo el texto e identificando los campos. Puede tardar unos segundos.";
 "action.cancel" = "Cancelar";
+"notice.local_only" = "Leído en tu iPhone. Compara las cifras con el original.";
+"table.cell.unread" = "[sin leer]";
+"camera.denied" = "Permite el acceso a la cámara en Ajustes para tomar una foto, o elige una de tu galería.";
+"camera.open_settings" = "Abrir Ajustes";

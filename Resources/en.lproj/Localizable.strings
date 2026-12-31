@@ -16,7 +16,7 @@
 "privacy.sheet.data_title" = "Data sent";
 "privacy.sheet.data_body" = "Each cloud scan sends the image, which may contain personal data, the app language and a receipt signed by Apple to verify the download and limit abuse.";
 "privacy.sheet.provider_title" = "Who receives the data";
-"privacy.sheet.provider_body" = "Our server on Vercel sends the image to Anthropic. If that fails, it may send it to OpenAI. Our server does not store the image. These providers may keep it for a limited time for security.";
+"privacy.sheet.provider_body" = "Our server on Vercel sends the image to Anthropic. If Anthropic is unavailable or the request fails, it may send the image to OpenAI. Our server does not store the image. These providers may keep it for a limited time for security.";
 "privacy.sheet.policy_note" = "Cloud mode is optional. Local mode keeps processing on your device.";
 "privacy.sheet.policy_link" = "Read the privacy policy";
 "privacy.sheet.consent_note" = "If you select Allow and continue, you agree to send each document you scan until you change the mode in Privacy.";
@@ -95,3 +95,7 @@
 "action.retry" = "Try again";
 "loading.hint" = "Reading the text and identifying fields. This may take a few seconds.";
 "action.cancel" = "Cancel";
+"notice.local_only" = "Read on your iPhone. Compare numbers with the original.";
+"table.cell.unread" = "[unread]";
+"camera.denied" = "Allow camera access in Settings to take a photo, or choose one from your library.";
+"camera.open_settings" = "Open Settings";

@@ -1,5 +1,40 @@
+import UIKit
 import Vision
 import XCTest
+
+// No UI state here. These checks can also run against previously recorded frames.
+enum ScreenTourPanel {
+    static func matches(label: String, width: Int, height: Int, screenCount: Int) -> Bool {
+        let words = label.lowercased().split { !$0.isLetter }
+        if words.contains("abierto") {
+            // XCTest on the iOS 27.1 Duo exposes an interior raster of
+            // 2006 x 2852 with EXIF 6. These are diagnostic frames only.
+            return (width == 2853 && height == 2007) || (width == 2852 && height == 2006)
+        }
+        if words.contains("cerrado") { return width == 1398 && height == 2034 }
+        if words.contains("iphone") { return width == 1320 && height == 2868 }
+        // Standalone runs without a device label are only unambiguous on one display.
+        return screenCount == 1 && label == "device"
+    }
+
+    static func hasContent(_ pixels: [UInt8]) -> Bool {
+        guard let low = pixels.min(), let high = pixels.max() else { return false }
+        return Int(high) - Int(low) >= 16
+    }
+
+    struct Progress {
+        private var previous: [UInt8]?
+        private var unchanged = 0
+
+        init() {}
+
+        mutating func accepts(_ pixels: [UInt8]) -> Bool {
+            unchanged = previous == pixels ? unchanged + 1 : 0
+            previous = pixels
+            return unchanged < 2
+        }
+    }
+}
 
 /// Opens every screen in a Debug build and keeps a screenshot of each one.
 /// Set SCANMEIA_SAMPLES_DIR to the folder with the sample documents; without it the tour is skipped.
@@ -47,6 +82,36 @@ final class ScreenTourTests: XCTestCase {
                  extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
     }
 
+    func testRetryLargeTextLocalOnly() throws {
+        let app = launch(language: "es", samples: try samplesDirectory(), state: "error",
+                         extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL",
+                                 "-privacy.cloudConsent", "localOnly", "-privacy.cloudConsent.version", "3",
+                                 "-SCAN_API_URL", "http://127.0.0.1:1/api/extract"])
+        defer { app.terminate() }
+        let error = app.staticTexts["No se detectó texto legible en esta imagen."].firstMatch
+        XCTAssertTrue(error.waitForExistence(timeout: 15))
+        let retry = app.buttons["Volver a intentar"].firstMatch
+        let list = app.scrollViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        for page in 0...6 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            try capture("retry-large-\(page)")
+            if retry.exists && retry.isHittable { break }
+            guard page < 6 else { return XCTFail("Retry was unreachable after six scrolls") }
+            // Drag in the padding so the cropper does not consume the gesture.
+            let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.74))
+            start.press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.38)),
+                        withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        guard app.buttons["Solo local"].firstMatch.exists, retry.exists, retry.isHittable else {
+            return XCTFail("Retry requires a reachable button and local-only processing")
+        }
+        retry.tap()
+        XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 45))
+        XCTAssertFalse(error.exists)
+        try capture("retry-large-result")
+    }
+
     func testEnglishAndFrench() throws {
         try tour(["start", "crop", "waiting", "text", "table", "export", "consent"], language: "en")
         try tour(["start", "crop", "waiting", "text", "table", "export", "consent"], language: "fr")
@@ -74,7 +139,7 @@ final class ScreenTourTests: XCTestCase {
         let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'CONTRATO DE ARRENDAMIENTO'")).firstMatch
         XCTAssertTrue(title.exists, "The scanned text must be on screen")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'La nube no está disponible'")).firstMatch.exists)
-        keep("real-scan")
+        try capture("real-scan")
         copy.tap()
         XCTAssertTrue(app.buttons["Resultado copiado"].firstMatch.waitForExistence(timeout: 3))
     }
@@ -90,20 +155,24 @@ final class ScreenTourTests: XCTestCase {
     private func readAmounts(suffix: String, extra: [String]) throws {
         let app = launch(language: "es", samples: try samplesDirectory(), state: "table", extra: extra)
         XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 20))
+        defer { app.terminate() }
+        var progress = ScreenTourPanel.Progress()
         // Repeated values must both be visible on one page. Never count the same pixel twice
         // on overlapping screenshots or mistake the subtotal for the total.
         var missing = ["28.50": 1, "57.00": 1, "46.90": 2, "32.00": 1, "27.20": 1,
                        "189.00": 2, "TOTAL MXN 320.10": 1, "500.00": 1, "179.90": 1]
         for page in 0 ..< 16 where !missing.isEmpty {
             RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-            let shot = XCUIScreen.main.screenshot()
-            keep("\(suffix)-\(page)", screenshot: shot)
-            let screen = try XCTUnwrap(shot.image.cgImage)
+            let shot = try capture("\(suffix)-\(page)")
+            let screen = try orientedImage(shot)
             let width = app.windows.firstMatch.frame.width
             // Exclude the receipt thumbnail and notes in the two-column reader.
             let left = width >= 720 && extra.isEmpty ? CGFloat(screen.width) * 276 / width : 0
             let area = CGRect(x: left, y: 0, width: CGFloat(screen.width) - left, height: CGFloat(screen.height))
             let image = try XCTUnwrap(screen.cropping(to: area))
+            guard progress.accepts(try centerPixels(image)) else {
+                return XCTFail("\(deviceName) \(suffix): table unchanged after two drags on page \(page). Missing \(missing.keys.sorted())")
+            }
             let request = VNRecognizeTextRequest()
             request.usesLanguageCorrection = false
             request.minimumTextHeight = 0
@@ -117,14 +186,20 @@ final class ScreenTourTests: XCTestCase {
                     missing.removeValue(forKey: value)
                 }
             }
-            if missing.isEmpty { break }
+            if missing.isEmpty || page == 15 { break }
             // A short drag keeps an overlap, so no amount can hide between two pages.
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.72))
-            start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.42)),
-                        withVelocity: .slow, thenHoldForDuration: 0.15)
+            if deviceName.lowercased().contains("abierto") {
+                let surface = app.scrollViews.firstMatch
+                let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.79))
+                start.press(forDuration: 0.1, thenDragTo: surface.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.32)),
+                            withVelocity: .slow, thenHoldForDuration: 0.15)
+            } else {
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.72))
+                start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.42)),
+                            withVelocity: .slow, thenHoldForDuration: 0.15)
+            }
         }
         XCTAssertTrue(missing.isEmpty, "Not readable on screen: \(missing.keys.sorted())")
-        app.terminate()
     }
 
     /// The two screens the store shows in every language.
@@ -153,7 +228,7 @@ final class ScreenTourTests: XCTestCase {
             photos.element(boundBy: newestFirst ? 0 : count - 1).tap()
             let scan = app.buttons["Escanear"].firstMatch
             XCTAssertTrue(scan.waitForExistence(timeout: 15), "The chosen photo must reach the crop screen")
-            keep("library-crop")
+            try capture("library-crop")
             XCTAssertTrue(app.buttons["Solo local"].firstMatch.exists, "Never send a library photo to the cloud")
             scan.tap()
             if copy.waitForExistence(timeout: 30),
@@ -162,14 +237,14 @@ final class ScreenTourTests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "label == 'Nuevo escaneo'")).allElementsBoundByIndex.last?.tap()
         }
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'ARRENDAMIENTO'")).firstMatch.exists)
-        keep("library-result")
+        try capture("library-result")
         app.buttons["Exportar"].firstMatch.tap()
         let pdf = app.buttons["PDF"].firstMatch
         XCTAssertTrue(pdf.waitForExistence(timeout: 5))
         pdf.tap()
         // A share sheet alone is not proof that the destination received a usable file.
         XCTAssertTrue(app.otherElements["ActivityListView"].firstMatch.waitForExistence(timeout: 20), "The share sheet must open")
-        keep("library-share")
+        try capture("library-share")
     }
 
     private func checkConsent(in app: XCUIApplication, language: String) throws {
@@ -203,9 +278,9 @@ final class ScreenTourTests: XCTestCase {
             XCTAssertTrue(expected.waitForExistence(timeout: 15), "\(state) \(language) \(suffix)")
             // Wait for the opening transition so the picture shows the final layout.
             RunLoop.current.run(until: Date().addingTimeInterval(0.8))
-            keep("\(state)-\(language)-\(suffix)")
+            let shot = try capture("\(state)-\(language)-\(suffix)")
             if !["export", "consent"].contains(state) {
-                XCTAssertEqual(try backgroundBrightness() < 0.3, suffix == "dark", "The screen must follow the \(suffix) setting")
+                XCTAssertEqual(try backgroundBrightness(shot) < 0.3, suffix == "dark", "The screen must follow the \(suffix) setting")
             }
             let window = app.windows.firstMatch.frame
             for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
@@ -243,9 +318,78 @@ final class ScreenTourTests: XCTestCase {
         return app
     }
 
+    // Ignore clock, radio icons, scroll indicators and most of the bottom action bar.
+    private func centerPixels(_ image: CGImage) throws -> [UInt8] {
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let region = try XCTUnwrap(image.cropping(to: bounds.insetBy(dx: width * 0.1, dy: height * 0.1)))
+        let side = 128
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        try pixels.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: side, height: side,
+                                                  bitsPerComponent: 8, bytesPerRow: side,
+                                                  space: CGColorSpaceCreateDeviceGray(),
+                                                  bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.interpolationQuality = .medium
+            context.draw(region, in: CGRect(x: 0, y: 0, width: CGFloat(side), height: CGFloat(side)))
+        }
+        return pixels
+    }
+
+    private func orientedImage(_ shot: XCUIScreenshot) throws -> CGImage {
+        let source = shot.image
+        let raster = try XCTUnwrap(source.cgImage)
+        if source.imageOrientation == .up { return raster }
+        // Preserve the original attachment. Rotate the in-memory analysis
+        // copy using the stored orientation at the original pixel scale.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = source.scale
+        let rendered = UIGraphicsImageRenderer(size: source.size, format: format).image { _ in
+            source.draw(at: .zero)
+        }
+        return try XCTUnwrap(rendered.cgImage)
+    }
+
+    private struct CaptureFailure: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    @discardableResult
+    private func capture(_ name: String, expected: String? = nil) throws -> XCUIScreenshot {
+        let label = expected ?? deviceName
+        let screens = XCUIScreen.screens
+        var rejected: [(shot: XCUIScreenshot, reason: String)] = []
+        for screen in screens {
+            let shot = screen.screenshot()
+            guard let image = shot.image.cgImage else {
+                rejected.append((shot, "missing image"))
+                continue
+            }
+            let display = try orientedImage(shot)
+            let size = "\(image.width)x\(image.height) orientation \(shot.image.imageOrientation.rawValue), displayed \(display.width)x\(display.height)"
+            print("PANEL \(label) \(size)")
+            guard ScreenTourPanel.matches(label: label, width: display.width, height: display.height,
+                                          screenCount: screens.count) else {
+                rejected.append((shot, "\(size) unexpected dimensions"))
+                continue
+            }
+            guard ScreenTourPanel.hasContent(try centerPixels(display)) else {
+                rejected.append((shot, "\(size) blank or low-contrast center"))
+                continue
+            }
+            keep(name, screenshot: shot)
+            return shot
+        }
+        for (index, item) in rejected.enumerated() {
+            keep("\(name)-rejected-\(index)", screenshot: item.shot)
+        }
+        let reasons = rejected.map { $0.reason }.joined(separator: ", ")
+        throw CaptureFailure(description: "\(name): no usable panel for \(label) among \(screens.count) screens. \(reasons)")
+    }
+
     /// Brightness of the empty strip at the left edge, halfway down the screen.
-    private func backgroundBrightness() throws -> CGFloat {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+    private func backgroundBrightness(_ shot: XCUIScreenshot) throws -> CGFloat {
+        let image = try orientedImage(shot)
         let strip = try XCTUnwrap(image.cropping(to: CGRect(x: 4, y: image.height / 2, width: 8, height: 8)))
         var pixel = [UInt8](repeating: 0, count: 4)
         let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
@@ -255,10 +399,65 @@ final class ScreenTourTests: XCTestCase {
         return CGFloat(Int(pixel[0]) + Int(pixel[1]) + Int(pixel[2])) / 765
     }
 
-    private func keep(_ name: String, screenshot: XCUIScreenshot? = nil) {
-        let shot = XCTAttachment(screenshot: screenshot ?? XCUIScreen.main.screenshot())
+    private func keep(_ name: String, screenshot: XCUIScreenshot) {
+        let shot = XCTAttachment(screenshot: screenshot)
         shot.name = "\(deviceName)-\(name)"
         shot.lifetime = .keepAlways
         add(shot)
+    }
+}
+
+// Validate the individual cells of a normal-size iPhone grid after a real local scan.
+extension ScreenTourTests {
+    func testLocalPhotoRows() throws {
+        try XCTSkipUnless(deviceName.lowercased().contains("iphone"), "Normal-size iPhone grid only")
+        let root = try samplesDirectory()
+        for key in ["ticket", "ticket_fr"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-app.language","es","-privacy.cloudConsent","localOnly",
+                 "-privacy.cloudConsent.version","3","-SCAN_API_URL","http://127.0.0.1:1/api/extract",
+                 "-SCAN_SAMPLE_IMAGE",root + "/" + key + ".jpg"]
+            app.launch()
+            defer { app.terminate() }
+            func press(_ label: String) throws {
+                let b = app.buttons[label].firstMatch
+                guard b.waitForExistence(timeout: 8), b.isHittable else {
+                    try capture("missing-\(label)")
+                    throw NSError(domain: "Inactive button \(label)", code: 2)
+                }
+                b.tap()
+            }
+            guard app.buttons["Solo local"].firstMatch.waitForExistence(timeout: 15) else {
+                return XCTFail("Local-only mode unavailable")
+            }
+            try press("Escanear")
+            XCTAssertTrue(app.buttons["Copiar"].firstMatch.waitForExistence(timeout: 35))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.65))
+            let language = key == "ticket" ? "es" : "fr"
+            try capture("proof-\(language)-reader")
+            let expectedRows = key == "ticket" ? [
+                ["Leche entera 1 L", "2", "28.50", "57.00"],
+                ["Pan de caja integral", "1", "46.90", "46.90"],
+                ["Jitomate saladet kg", "0.850", "32.00", "27.20"],
+                ["Café molido 454 g", "1", "189.00", "189.00"]
+            ] : [
+                ["Lait entier 1 L", "2", "1,25", "2,50"],
+                ["Pain complet", "1", "2,90", "2,90"],
+                ["Tomates kg", "0,850", "2,00", "1,70"],
+                ["Café moulu", "1", "5,90", "5,90"]
+            ]
+            let cells = app.staticTexts.allElementsBoundByIndex.map { ($0.label, $0.frame) }
+            for expected in expectedRows {
+                let first = try XCTUnwrap(cells.first { $0.0 == expected[0] })
+                let row = cells.filter { abs($0.1.midY - first.1.midY) < 4 && !$0.0.isEmpty }
+                    .sorted { $0.1.minX < $1.1.minX }
+                print("ROW \(key) \(row.map { $0.0 }) \(row.map { $0.1.minX })")
+                XCTAssertEqual(row.map { $0.0 },expected)
+                XCTAssertEqual(row.count, 4)
+                for (left, right) in zip(row, row.dropFirst()) {
+                    XCTAssertLessThanOrEqual(left.1.maxX, right.1.minX + 1)
+                }
+            }
+        }
     }
 }

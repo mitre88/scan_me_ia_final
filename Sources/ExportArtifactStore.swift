@@ -22,6 +22,7 @@ struct ExportResultToken: Hashable, Sendable {
     let pixelHeight: Int
     let orientationRaw: Int
     let trimmedJSON: String
+    var notice = ""
 
     var hasAnyContent: Bool {
         imageRevision != 0 || !trimmedJSON.isEmpty
@@ -67,17 +68,25 @@ struct ExportSnapshot: Sendable {
     let image: UIImage?
     let trimmedJSON: String
     let copyText: String
+    let exportText: String
     let token: ExportResultToken
 
     var canExportImage: Bool { token.imageRevision != 0 }
     var canExportJSON: Bool { !trimmedJSON.isEmpty }
-    var canExportTXT: Bool { !copyText.isEmpty }
+    var canExportTXT: Bool { !exportText.isEmpty }
     var hasExportableData: Bool { canExportImage || canExportJSON || canExportTXT }
 
-    init(image: UIImage?, json: String) {
+    /// Text for TXT and Copy. A local result, the only kind with a notice, marks what was not read.
+    static func formatExportText(_ text: String, notice: String?, unreadMark: String) -> String {
+        guard !text.isEmpty, let notice, !notice.isEmpty else { return text }
+        return ReadingBlock.replacingUnreadCells(in: text, mark: unreadMark) + "\n\n" + notice
+    }
+
+    init(image: UIImage?, json: String, notice: String? = nil, unreadMark: String = L10n.t("table.cell.unread")) {
         let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
         self.trimmedJSON = trimmed
         self.copyText = Self.memoizedCopyText(for: trimmed)
+        self.exportText = Self.formatExportText(copyText, notice: notice, unreadMark: unreadMark)
 
         if let image, let dims = DocumentImagePipeline.uprightPixelDimensions(of: image) {
             self.image = image
@@ -87,7 +96,8 @@ struct ExportSnapshot: Sendable {
                 pixelWidth: dims.width,
                 pixelHeight: dims.height,
                 orientationRaw: image.imageOrientation.rawValue,
-                trimmedJSON: trimmed
+                trimmedJSON: trimmed,
+                notice: notice ?? ""
             )
         } else {
             self.image = nil
@@ -96,7 +106,8 @@ struct ExportSnapshot: Sendable {
                 pixelWidth: 0,
                 pixelHeight: 0,
                 orientationRaw: 0,
-                trimmedJSON: trimmed
+                trimmedJSON: trimmed,
+                notice: notice ?? ""
             )
         }
     }
@@ -190,8 +201,8 @@ actor ExportArtifactStore {
             }
             data = encoded
         case .txt:
-            guard !snapshot.copyText.isEmpty,
-                  let encoded = snapshot.copyText.data(using: .utf8) else {
+            guard !snapshot.exportText.isEmpty,
+                  let encoded = snapshot.exportText.data(using: .utf8) else {
                 throw ExportArtifactError.missingContent
             }
             data = encoded

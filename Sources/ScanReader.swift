@@ -81,7 +81,7 @@ struct ScanReader: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 case .table(let rows):
-                    ScanTable(rows: rows)
+                    ScanTable(rows: rows, marksUnread: notice != nil)
                 }
             }
         }

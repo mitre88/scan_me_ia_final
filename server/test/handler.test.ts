@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { identifyCaller } from "../lib/auth.js";
 import { createHandler, type Dependencies } from "../lib/handler.js";
@@ -343,5 +344,12 @@ describe("identifyCaller", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     expect(await identifyCaller("dev-token")).toBeNull();
     vi.unstubAllEnvs();
+  });
+});
+
+describe("vercel.json", () => {
+  it("enables supportsCancellation for api/extract.ts", () => {
+    const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+    expect(config.functions?.["api/extract.ts"]?.supportsCancellation).toBe(true);
   });
 });

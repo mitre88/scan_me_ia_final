@@ -3,10 +3,11 @@ import SwiftUI
 struct ExportPanel: View {
     let json: String
     let image: UIImage?
+    var notice: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let snapshot = ExportSnapshot(image: image, json: json)
+        let snapshot = ExportSnapshot(image: image, json: json, notice: notice)
         let columns = Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2)
         ScrollView {
             LazyVGrid(columns: columns, spacing: 12) {
