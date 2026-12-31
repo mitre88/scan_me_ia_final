@@ -454,8 +454,9 @@ extension ScreenTourTests {
                 print("ROW \(key) \(row.map { $0.0 }) \(row.map { $0.1.minX })")
                 XCTAssertEqual(row.map { $0.0 },expected)
                 XCTAssertEqual(row.count, 4)
+                // Selectable text reports a frame 16 pt wider on each side than the drawn glyphs.
                 for (left, right) in zip(row, row.dropFirst()) {
-                    XCTAssertLessThanOrEqual(left.1.maxX, right.1.minX + 1)
+                    XCTAssertLessThanOrEqual(left.1.maxX - 16, right.1.minX + 16 + 1)
                 }
             }
         }
