@@ -36,7 +36,7 @@ enum ResultRegexFormatter {
 
     private static func parseJSONObject(from text: String) -> [String: Any]? {
         let candidate: String
-        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") {
+        if let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end {
             candidate = String(text[start ... end])
         } else {
             candidate = text
@@ -99,19 +99,26 @@ enum ResultRegexFormatter {
     private static func flattenedValues(from object: [String: Any]) -> [String: String] {
         var values: [String: String] = [:]
 
-        for (key, value) in object {
-            if let nested = value as? [String: Any], key == "fields" {
-                for (nestedKey, nestedValue) in nested {
-                    if let string = stringValue(from: nestedValue) {
-                        values[nestedKey] = string
-                    }
-                }
-            } else if let string = stringValue(from: value) {
+        // Load legacy fields first so they never override a top-level transcription.
+        if let nested = object["fields"] as? [String: Any] {
+            for (key, value) in nested {
+                values[key] = fieldValue(value, key: key)
+            }
+        }
+        for (key, value) in object where key != "fields" {
+            if let string = fieldValue(value, key: key) {
                 values[key] = string
             }
         }
-
         return values
+    }
+
+    private static func fieldValue(_ value: Any, key: String) -> String? {
+        if (key == "raw_text" || key == "text"), let text = value as? String {
+            // Check emptiness without stripping the spaces in a " | " delimiter.
+            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        }
+        return stringValue(from: value)
     }
 
     private static func stringValue(from value: Any) -> String? {
@@ -151,10 +158,69 @@ enum ResultRegexFormatter {
                 return L10n.t("result.value.document_type.receipt")
             case "identity_document":
                 return L10n.t("result.value.document_type.identity")
+            case "contract", "letter", "form", "note", "other":
+                return L10n.t("result.value.document_type.\(normalized)")
             default:
                 return L10n.t("result.value.document_type.unknown")
             }
         }
+        if key == "language" {
+            let locale = Locale(identifier: L10n.resolvedLanguageCode)
+            return locale.localizedString(forLanguageCode: value)?.capitalized(with: locale) ?? value
+        }
         return value
+    }
+}
+
+extension PresentedScanResult {
+    var transcription: String? { fields.first { $0.id == "raw_text" }?.value }
+    var plainText: String { transcription ?? copyText }
+    var details: [PresentedResultField] { fields.filter { $0.id != "raw_text" } }
+}
+
+enum ReadingBlock: Equatable {
+    case text(String)
+    case table([[String]])
+
+    /// Keep prose, blank lines and empty cells. Only the server's spaced
+    /// delimiter denotes a column, so expressions like A|B remain intact.
+    static func parse(_ text: String) -> [ReadingBlock] {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var blocks: [ReadingBlock] = []
+        var prose: [String] = []
+        var rows: [[String]] = []
+        func finishText() {
+            guard !prose.isEmpty else { return }
+            blocks.append(.text(prose.joined(separator: "\n")))
+            prose.removeAll()
+        }
+        func finishTable() {
+            guard !rows.isEmpty else { return }
+            blocks.append(.table(rows))
+            rows.removeAll()
+        }
+        for line in lines {
+            let cells = line.components(separatedBy: " | ")
+            if cells.count > 1 {
+                finishText()
+                rows.append(cells.map { $0.trimmingCharacters(in: .whitespaces) })
+            } else {
+                finishTable()
+                prose.append(line)
+            }
+        }
+        finishText()
+        finishTable()
+        return blocks
+    }
+
+    /// Only for text read on the iPhone. In a cloud result an empty cell is blank on paper.
+    static func replacingUnreadCells(in text: String, mark: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").map { line in
+            let cells = line.components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard cells.count > 1 else { return line }
+            return cells.map { $0.isEmpty ? mark : $0 }.joined(separator: " | ")
+        }
+        .joined(separator: "\n")
     }
 }

@@ -2,101 +2,68 @@ import SwiftUI
 
 struct CropperView: View {
     let image: UIImage
-    let onCrop: (UIImage) -> Void
-
-    @State private var cropRect: CGRect = .init(x: 48, y: 30, width: 240, height: 220)
+    @Binding var selection: CGRect
+    @GestureState private var drag: DragGesture.Value?
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                let size = geo.size
-
+        GeometryReader { proxy in
+            let photo = CropGeometry.aspectFit(image.size, in: proxy.size)
+            let active = preview(in: photo)
+            let rect = CropGeometry.frame(active, in: photo)
+            ZStack {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFit()
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
-
-                Rectangle()
-                    .fill(Color.black.opacity(0.42))
-                    .reverseMask {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .frame(width: cropRect.width, height: cropRect.height)
-                            .position(x: cropRect.midX, y: cropRect.midY)
-                    }
-
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .path(in: cropRect)
-                    .stroke(Color.white, lineWidth: 2)
-
-                VStack {
-                    Spacer()
-                    Button {
-                        if let cropped = image.cropped(to: cropRect, in: size) {
-                            onCrop(cropped)
-                        }
-                    } label: {
-                        Text(L10n.t("action.crop"))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PrimaryFillButtonStyle())
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 14)
+                    .frame(width: photo.width, height: photo.height)
+                    .position(x: photo.midX, y: photo.midY)
+                Path { path in
+                    path.addRect(photo)
+                    path.addRect(rect)
+                }
+                .fill(.black.opacity(0.55), style: FillStyle(eoFill: true))
+                Path(rect).stroke(.black, lineWidth: 3)
+                Path(rect).stroke(.white, lineWidth: 1)
+                ForEach(CropGeometry.Handle.allCases.filter { $0 != .move }, id: \.self) { handle in
+                    Circle()
+                        .fill(.white)
+                        .overlay(Circle().stroke(.black, lineWidth: 2))
+                        .frame(width: 18, height: 18)
+                        .position(handle.point(in: rect))
                 }
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        cropRect = cropRect
-                            .offsetBy(dx: value.translation.width, dy: value.translation.height)
-                            .clamped(to: CGRect(origin: .zero, size: geo.size))
-                    }
-            )
-        }
-        .scanCard(cornerRadius: 20)
-    }
-}
-
-extension View {
-    func reverseMask<Mask: View>(@ViewBuilder _ mask: () -> Mask) -> some View {
-        self.mask(
-            ZStack {
-                Rectangle()
-                mask()
-                    .blendMode(.destinationOut)
+            .gesture(DragGesture(minimumDistance: 1)
+                .updating($drag) { value, state, _ in state = value }
+                .onEnded { selection = updated($0, photo: photo) })
+            .accessibilityRepresentation {
+                adjustment("crop.left", selection.minX, .topLeft, horizontal: true, size: photo.size)
+                adjustment("crop.right", selection.maxX, .bottomRight, horizontal: true, size: photo.size)
+                adjustment("crop.top", selection.minY, .topLeft, horizontal: false, size: photo.size)
+                adjustment("crop.bottom", selection.maxY, .bottomRight, horizontal: false, size: photo.size)
             }
-            .compositingGroup()
-        )
+        }
+        .padding(22)
+        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 20))
     }
-}
 
-private extension UIImage {
-    func cropped(to rect: CGRect, in container: CGSize) -> UIImage? {
-        guard let cg = cgImage else { return nil }
-        let imageSize = size
-        let scaleX = imageSize.width / container.width
-        let scaleY = imageSize.height / container.height
-
-        let scaled = CGRect(
-            x: rect.origin.x * scaleX,
-            y: rect.origin.y * scaleY,
-            width: rect.size.width * scaleX,
-            height: rect.size.height * scaleY
-        ).integral
-
-        guard let out = cg.cropping(to: scaled) else { return nil }
-        return UIImage(cgImage: out)
+    private func preview(in photo: CGRect) -> CGRect {
+        drag.map { updated($0, photo: photo) } ?? selection
     }
-}
 
-private extension CGRect {
-    func clamped(to bounds: CGRect) -> CGRect {
-        var rect = self
-        if rect.minX < bounds.minX { rect.origin.x = bounds.minX }
-        if rect.minY < bounds.minY { rect.origin.y = bounds.minY }
-        if rect.maxX > bounds.maxX { rect.origin.x = bounds.maxX - rect.width }
-        if rect.maxY > bounds.maxY { rect.origin.y = bounds.maxY - rect.height }
-        return rect
+    private func updated(_ gesture: DragGesture.Value, photo: CGRect) -> CGRect {
+        let rect = CropGeometry.frame(selection, in: photo)
+        guard let handle = CropGeometry.handle(at: gesture.startLocation, in: rect) else { return selection }
+        return CropGeometry.drag(selection, handle: handle, by: gesture.translation, in: photo.size)
+    }
+
+    private func adjustment(_ key: String, _ value: CGFloat, _ handle: CropGeometry.Handle,
+                            horizontal: Bool, size: CGSize) -> some View {
+        Text(L10n.t(key))
+            .accessibilityValue(Text(Double(value), format: .percent.precision(.fractionLength(0))))
+            .accessibilityAdjustableAction { direction in
+                let step: CGFloat = direction == .increment ? 0.02 : -0.02
+                let delta = CGSize(width: horizontal ? size.width * step : 0,
+                                   height: horizontal ? 0 : size.height * step)
+                selection = CropGeometry.drag(selection, handle: handle, by: delta, in: size)
+            }
     }
 }

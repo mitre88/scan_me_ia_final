@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -8,7 +9,8 @@ private enum CloudConsent: String {
 }
 
 private enum PrivacyDisclosure {
-    static let version = 2
+    static let version = 3
+    static let policyURL = URL(string: "https://scanmeia.vercel.app/privacy")!
 }
 
 struct RootView: View {
@@ -19,22 +21,29 @@ struct RootView: View {
     @State var image: UIImage?
     @State var cropped: UIImage?
     @State private var showingCamera = false
+    @State private var showingCameraDenied = false
     @State private var showingLibrary = false
+    @State private var photoSelection = PhotoSelection()
     @State private var showingCloudConsent = false
     @State private var pendingExtractionAfterConsent = false
     @State var extractedJSON: String = ""
     @State var isLoading = false
     @State var error: String? = nil
-    @State private var didCopyResult = false
-    @State private var showContent = false
+    @State var notice: String? = nil
+    @State private var selection = CropGeometry.whole
+    @State private var showingExport = false
+    @State private var confirmingReset = false
+    @State private var didCopy = false
+    @State var scanSession = ScanSessionController()
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var selectedImage: UIImage? { cropped ?? image }
-    private var hasResult: Bool {
-        !extractedJSON.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var hasResult: Bool { !extractedJSON.isEmpty }
+    private var screenTitle: String {
+        if isLoading { return L10n.t("action.extracting") }
+        if hasResult { return L10n.t("result.title") }
+        return L10n.t(image == nil ? "app.name" : "action.crop")
     }
-    private var presentedResult: PresentedScanResult {
-        ResultRegexFormatter.present(from: extractedJSON)
-    }
+
     private var isCameraAvailable: Bool {
         UIImagePickerController.isSourceTypeAvailable(.camera)
     }
@@ -60,316 +69,338 @@ struct RootView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .top) {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        heroCard
-                            .stagedEntrance(showContent, index: 0)
-                        stageStrip
-                            .stagedEntrance(showContent, index: 1)
-                        previewCard
-                            .stagedEntrance(showContent, index: 2)
-                        sourceActions
-                            .stagedEntrance(showContent, index: 3)
-                        extractAction
-                            .stagedEntrance(showContent, index: 4)
-
-                        if hasResult {
-                            resultCard
-                                .transition(
-                                    .asymmetric(
-                                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                                        removal: .opacity
-                                    )
-                                )
-                        }
-
-                        ExportPanel(json: extractedJSON, image: selectedImage)
-                            .stagedEntrance(showContent, index: 5)
-
-                        if let error {
-                            errorCard(message: error)
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 26)
-                }
-                .id("localized-content-\(appLanguage)")
-
+            GeometryReader { proxy in
+                let wide = proxy.size.width >= 720 && !typeSize.isAccessibilitySize
                 if isLoading {
-                    loadingOverlay
-                        .transition(.opacity)
-                }
-
-                if didCopyResult {
-                    copyToast
-                        .padding(.top, 8)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
-            .scanScreen()
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showingCamera) {
-                ImagePicker(sourceType: .camera) { img in
-                    applyNewImage(img)
-                }
-            }
-            .sheet(isPresented: $showingLibrary) {
-                ImagePicker(sourceType: .photoLibrary) { img in
-                    applyNewImage(img)
-                }
-            }
-            .sheet(isPresented: $showingCloudConsent) {
-                cloudConsentSheet
-            }
-            .onAppear {
-                showContent = true
-                L10n.setPreferredLanguage(appLanguage)
-            }
-            .onChange(of: appLanguage) { _, newValue in
-                L10n.setPreferredLanguage(newValue)
-            }
-            .animation(AppMotion.quickSpring, value: didCopyResult)
-            .animation(AppMotion.softSpring, value: hasResult)
-            .animation(AppMotion.quickSpring, value: isLoading)
-        }
-    }
-
-    private var heroCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if UIImage(named: "AppWordmark") != nil {
-                Image("AppWordmark")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 64)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(L10n.t("app.name"))
-                    .font(.system(size: 28, weight: .black, design: .default))
-                    .foregroundStyle(Theme.ink)
-            }
-
-            HStack(spacing: 10) {
-                Text(L10n.t("language.title"))
-                    .font(.system(size: 12, weight: .semibold, design: .default))
-                    .foregroundStyle(Theme.muted)
-
-                Spacer(minLength: 8)
-
-                Picker(L10n.t("language.title"), selection: $appLanguage) {
-                    Text(L10n.t("language.system")).tag(L10n.Language.system.rawValue)
-                    Text(L10n.t("language.option.es")).tag(L10n.Language.es.rawValue)
-                    Text(L10n.t("language.option.en")).tag(L10n.Language.en.rawValue)
-                    Text(L10n.t("language.option.fr")).tag(L10n.Language.fr.rawValue)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 250)
-            }
-
-            HStack(spacing: 10) {
-                Text(L10n.t("privacy.mode.label"))
-                    .font(.system(size: 12, weight: .semibold, design: .default))
-                    .foregroundStyle(Theme.muted)
-
-                Spacer(minLength: 8)
-
-                Text(cloudModeTitle)
-                    .font(.system(size: 12, weight: .semibold, design: .default))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.white.opacity(0.9))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Theme.border, lineWidth: 1)
-                    )
-
-                Button(L10n.t("privacy.change")) {
-                    presentCloudConsent(triggeredByExtraction: false)
-                }
-                .buttonStyle(SecondarySoftButtonStyle())
-            }
-
-            if cloudConsent == .undecided {
-                Text(L10n.t("privacy.mode.required"))
-                    .font(.system(size: 11, weight: .semibold, design: .default))
-                    .foregroundStyle(Theme.muted)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .scanCard(cornerRadius: 26)
-    }
-
-    private var stageStrip: some View {
-        HStack(spacing: 8) {
-            stageItem(title: L10n.t("stage.capture"), isActive: true)
-            stageItem(title: L10n.t("stage.crop"), isActive: selectedImage != nil)
-            stageItem(title: L10n.t("stage.extract"), isActive: isLoading || hasResult)
-            stageItem(title: L10n.t("stage.export"), isActive: hasResult)
-        }
-    }
-
-    private var previewCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if selectedImage != nil {
-                HStack {
-                    Spacer()
-                    Button {
-                        resetFlow()
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 30, height: 30)
+                    waiting(height: proxy.size.height)
+                } else if let image {
+                    if hasResult {
+                        reader(image: cropped ?? image, wide: wide)
+                    } else {
+                        editor(image: image, size: proxy.size, wide: wide)
                     }
-                    .buttonStyle(SecondarySoftButtonStyle())
-                    .accessibilityLabel(L10n.t("action.reset"))
-                }
-            }
-
-            ZStack {
-                if let display = selectedImage {
-                    CropperView(image: display) { result in
-                        cropped = result
-                    }
-                    .frame(height: 360)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
-                    PlaceholderCard()
-                        .frame(height: 260)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if isCameraAvailable {
-                                showingCamera = true
-                            } else {
-                                showingLibrary = true
+                    start(size: proxy.size, wide: wide)
+                }
+            }
+            .id(appLanguage)
+            .background(Theme.paper.ignoresSafeArea())
+            .navigationTitle(screenTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !isLoading {
+                    if image != nil {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { confirmingReset = true } label: {
+                                Label(L10n.t("scan.new"), systemImage: "plus")
                             }
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                if hasResult || prepareCrop() { showingExport = true }
+                            } label: {
+                                Label(L10n.t("export.title"), systemImage: "square.and.arrow.up")
+                            }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) { settings }
                 }
             }
-            .animation(AppMotion.softSpring, value: selectedImage != nil)
+            .confirmationDialog(L10n.t("scan.discard"), isPresented: $confirmingReset, titleVisibility: .visible) {
+                Button(L10n.t("scan.new"), role: .destructive) { replaceDocument(nil) }
+                Button(L10n.t("action.cancel"), role: .cancel) {}
+            }
+            .sheet(isPresented: $showingCamera) {
+                ImagePicker(sourceType: .camera, onImage: photoSelection.handler(receivePhoto))
+            }
+            .sheet(isPresented: $showingLibrary) {
+                ImagePicker(sourceType: .photoLibrary, onImage: photoSelection.handler(receivePhoto))
+            }
+            .sheet(isPresented: $showingCloudConsent, onDismiss: {
+                pendingExtractionAfterConsent = false
+            }) { cloudConsentSheet }
+            .sheet(isPresented: $showingExport) {
+                NavigationStack {
+                    ExportPanel(json: extractedJSON, image: cropped ?? image, notice: notice)
+                        .background(Theme.paper)
+                        .navigationTitle(L10n.t("export.title"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(L10n.t("action.close")) { showingExport = false }
+                            }
+                        }
+                }
+                .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            }
+            .onAppear {
+                #if DEBUG
+                if image == nil,
+                   UserDefaults.standard.string(forKey: "SCAN_SAMPLE_STATE") == "camera_denied" {
+                    showingCameraDenied = true
+                }
+                if image == nil,
+                   let path = UserDefaults.standard.string(forKey: "SCAN_SAMPLE_IMAGE"),
+                   let sample = DocumentImagePipeline.loadDownsampledImage(from: URL(fileURLWithPath: path)) {
+                    replaceDocument(sample)
+                    // Preview slow and failure states without making a network request.
+                    let options = UserDefaults.standard
+                    if let file = options.string(forKey: "SCAN_SAMPLE_RESULT"),
+                       let json = try? String(contentsOfFile: file, encoding: .utf8) {
+                        extractedJSON = json
+                    }
+                    switch options.string(forKey: "SCAN_SAMPLE_STATE") {
+                    case "waiting": isLoading = true
+                    case "error": error = L10n.t("error.empty")
+                    case "fallback": notice = L10n.t("notice.local_fallback")
+                    case "export": showingExport = true
+                    case "consent": presentCloudConsent(triggeredByExtraction: false)
+                    default: break
+                    }
+                }
+                #endif
+            }
         }
-        .padding(16)
-        .scanCard(cornerRadius: 24)
+        .tint(Theme.ink)
     }
 
-    private var sourceActions: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Button {
-                    showingCamera = true
-                } label: {
-                    Label(L10n.t("action.camera"), systemImage: "camera.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondarySoftButtonStyle())
-                .disabled(!isCameraAvailable)
-                .opacity(isCameraAvailable ? 1 : 0.45)
-
-                Button {
-                    showingLibrary = true
-                } label: {
-                    Label(L10n.t("action.library"), systemImage: "photo.on.rectangle.angled")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondarySoftButtonStyle())
+    private var settings: some View {
+        Menu {
+            Picker(L10n.t("language.title"), selection: $appLanguage) {
+                Text(L10n.t("language.system")).tag(L10n.Language.system.rawValue)
+                Text(L10n.t("language.name.es")).tag(L10n.Language.es.rawValue)
+                Text(L10n.t("language.name.en")).tag(L10n.Language.en.rawValue)
+                Text(L10n.t("language.name.fr")).tag(L10n.Language.fr.rawValue)
             }
-
-            if !isCameraAvailable {
-                Text(L10n.t("camera.unavailable"))
-                    .font(.system(.caption, design: .default))
-                    .foregroundStyle(Theme.muted)
+            Section(cloudModeTitle) {
+                Button { presentCloudConsent(triggeredByExtraction: false) } label: {
+                    Label(L10n.t("privacy.change"), systemImage: "hand.raised")
+                }
             }
-        }
-    }
-
-    private var extractAction: some View {
-        Button {
-            handleExtractTapped()
         } label: {
-            HStack(spacing: 10) {
-                if isLoading {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: "viewfinder")
-                        .font(.system(size: 17, weight: .semibold))
-                }
-                Text(isLoading ? L10n.t("action.extracting") : L10n.t("action.extract"))
-            }
-            .frame(maxWidth: .infinity)
+            Label(L10n.t("settings.title"), systemImage: "gearshape")
         }
-        .buttonStyle(PrimaryFillButtonStyle())
-        .disabled(selectedImage == nil || isLoading)
-        .opacity(selectedImage == nil ? 0.55 : 1)
+    }
+
+    private func start(size: CGSize, wide: Bool) -> some View {
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 44)) : AnyLayout(VStackLayout(spacing: 34))
+        return ScrollView {
+            layout {
+                PlaceholderCard()
+                VStack(spacing: 12) {
+                    if let error { failure(error) }
+                    if showingCameraDenied {
+                        VStack(spacing: 10) {
+                            failure(L10n.t("camera.denied"))
+                            Button {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Label(L10n.t("camera.open_settings"), systemImage: "gear")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(SecondarySoftButtonStyle())
+                        }
+                    }
+                    if isCameraAvailable {
+                        Button { openPicker(camera: true) } label: {
+                            Label(L10n.t("start.camera"), systemImage: "camera.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PrimaryFillButtonStyle())
+                        library.buttonStyle(SecondarySoftButtonStyle())
+                    } else {
+                        library.buttonStyle(PrimaryFillButtonStyle())
+                        Text(L10n.t("camera.unavailable"))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .frame(maxWidth: 360)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, minHeight: size.height)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var library: some View {
+        Button { openPicker(camera: false) } label: {
+            Label(L10n.t("start.library"), systemImage: "photo.on.rectangle")
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func editor(image: UIImage, size: CGSize, wide: Bool) -> some View {
+        let cropper = CropperView(image: image, selection: $selection)
+        if wide {
+            HStack(spacing: 24) {
+                cropper
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if let error { failure(error) }
+                        controls
+                    }.frame(minHeight: max(0, size.height - 40))
+                }
+                .frame(width: 310)
+            }
+            .padding(20)
+        } else if typeSize.isAccessibilitySize || size.height < 485 || error != nil {
+            ScrollView {
+                VStack(spacing: 12) {
+                    if let error { failure(error) }
+                    cropper.frame(height: max(260, size.height * 0.52))
+                    controls
+                }
+                .padding(16)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
+            }
+        } else {
+            VStack(spacing: 12) {
+                cropper
+                controls
+            }
+            .padding(16)
+        }
+    }
+
+    private func failure(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle")
+            .font(.callout.weight(.medium))
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .scanCard()
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: message) }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 8) {
+            Text(L10n.t("crop.hint"))
+                .font(.callout)
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { cropTools.fixedSize() }
+                VStack { cropTools }
+            }
+            Button {
+                if prepareCrop() { handleExtractTapped() }
+            } label: {
+                Label(L10n.t(error == nil ? "action.extract" : "action.retry"), systemImage: "text.viewfinder")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryFillButtonStyle())
+        }
+    }
+
+    @ViewBuilder private var cropTools: some View {
+        Button { selection = CropGeometry.whole } label: {
+            Label(L10n.t("action.reset"), systemImage: "arrow.counterclockwise")
+                .frame(minHeight: 44)
+        }
+        .disabled(selection == CropGeometry.whole)
+        Button { presentCloudConsent(triggeredByExtraction: false) } label: {
+            Label(cloudConsent == .undecided ? L10n.t("privacy.change") : cloudModeTitle,
+                  systemImage: "hand.raised")
+                .frame(minHeight: 44)
+        }
+    }
+
+    private func waiting(height: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 16) {
+                    ProgressView().controlSize(.large)
+                    Text(L10n.t("loading.title")).font(.title2.bold())
+                    Text(L10n.t("loading.hint")).foregroundStyle(Theme.muted)
+                }
+                .accessibilityElement(children: .combine)
+                Button { cancelExtraction() } label: {
+                    Text(L10n.t("action.cancel")).frame(maxWidth: 220)
+                }
+                .buttonStyle(SecondarySoftButtonStyle())
+                .padding(.top, 8)
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+            .frame(maxWidth: .infinity, minHeight: height)
+        }
+        .onAppear { UIAccessibility.post(notification: .screenChanged, argument: L10n.t("loading.title")) }
+    }
+
+    private func reader(image: UIImage, wide: Bool) -> some View {
+        let result = ResultRegexFormatter.present(from: extractedJSON)
+        return ScanReader(result: result, image: image, wide: wide, notice: notice)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    UIPasteboard.general.string = ExportSnapshot.formatExportText(result.plainText, notice: notice, unreadMark: L10n.t("table.cell.unread"))
+                    didCopy = true
+                    UIAccessibility.post(notification: .announcement, argument: L10n.t("result.copied"))
+                } label: {
+                    Label(L10n.t(didCopy ? "result.copied" : "action.copy"),
+                          systemImage: didCopy ? "checkmark" : "doc.on.doc")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryFillButtonStyle())
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+            }
+            .task(id: didCopy) {
+                guard didCopy else { return }
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { didCopy = false }
+            }
+            .onAppear {
+                UIAccessibility.post(notification: .screenChanged, argument: notice ?? L10n.t("result.title"))
+            }
     }
 
     private var cloudConsentSheet: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(L10n.t("privacy.sheet.title"))
-                    .font(.system(size: 22, weight: .bold, design: .default))
-
-                Text(L10n.t("privacy.sheet.subtitle"))
-                    .font(.system(.subheadline, design: .default))
-                    .foregroundStyle(Theme.muted)
-
-                Text(L10n.t("privacy.sheet.consent_title"))
-                    .font(.system(.headline, design: .default).weight(.semibold))
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.t("privacy.sheet.data_title"))
-                        .font(.system(.headline, design: .default).weight(.semibold))
-                    Text(L10n.t("privacy.sheet.data_body"))
-                        .font(.system(.footnote, design: .default))
-                        .foregroundStyle(Theme.muted)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(L10n.t("privacy.sheet.title"))
+                        .font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    Text(L10n.t("privacy.sheet.subtitle")).foregroundStyle(Theme.muted)
+                    Text(L10n.t("privacy.sheet.consent_title")).font(.headline)
+                    ForEach(["data", "provider"], id: \.self) { section in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.t("privacy.sheet.\(section)_title"))
+                                .font(.headline).accessibilityAddTraits(.isHeader)
+                            Text(L10n.t("privacy.sheet.\(section)_body"))
+                        }
+                    }
+                    Text(L10n.t("privacy.sheet.policy_note")).foregroundStyle(Theme.muted)
+                    Link(destination: PrivacyDisclosure.policyURL) {
+                        Text(L10n.t("privacy.sheet.policy_link"))
+                            .underline().frame(minHeight: 44)
+                    }
+                    Text(L10n.t("privacy.sheet.consent_note")).font(.callout.weight(.medium))
+                    Button {
+                        setCloudConsent(.cloudAllowed)
+                        dismissCloudConsentAndContinueIfNeeded()
+                    } label: {
+                        Text(L10n.t("privacy.sheet.allow")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryFillButtonStyle())
+                    Button {
+                        setCloudConsent(.localOnly)
+                        dismissCloudConsentAndContinueIfNeeded()
+                    } label: {
+                        Text(L10n.t("privacy.sheet.local")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondarySoftButtonStyle())
                 }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.t("privacy.sheet.provider_title"))
-                        .font(.system(.headline, design: .default).weight(.semibold))
-                    Text(L10n.t("privacy.sheet.provider_body"))
-                        .font(.system(.footnote, design: .default))
-                        .foregroundStyle(Theme.muted)
-                }
-
-                Text(L10n.t("privacy.sheet.policy_note"))
-                    .font(.system(.footnote, design: .default))
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, 4)
-
-                Text(L10n.t("privacy.sheet.consent_note"))
-                    .font(.system(size: 12, weight: .semibold, design: .default))
-                    .foregroundStyle(Theme.ink)
-
-                Spacer(minLength: 10)
-
-                Button {
-                    setCloudConsent(.cloudAllowed)
-                    dismissCloudConsentAndContinueIfNeeded()
-                } label: {
-                    Text(L10n.t("privacy.sheet.allow"))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PrimaryFillButtonStyle())
-
-                Button {
-                    setCloudConsent(.localOnly)
-                    dismissCloudConsentAndContinueIfNeeded()
-                } label: {
-                    Text(L10n.t("privacy.sheet.local"))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SecondarySoftButtonStyle())
+                .padding(20)
+                .frame(maxWidth: 660)
             }
-            .padding(18)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -380,184 +411,74 @@ struct RootView: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
-    private var resultCard: some View {
-        let fields = presentedResult.fields
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.t("result.title"))
-                        .font(.system(.headline, design: .default).weight(.semibold))
-                    Text("\(fields.count) \(L10n.t("result.items"))")
-                        .font(.system(.caption, design: .default))
-                        .foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Button {
-                    UIPasteboard.general.string = presentedResult.copyText
-                    showCopyToast()
-                } label: {
-                    Label(L10n.t("action.copy"), systemImage: "doc.on.doc")
-                }
-                .buttonStyle(SecondarySoftButtonStyle())
-            }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(fields) { field in
-                        resultRow(field)
+    private func openPicker(camera: Bool) {
+        photoSelection.invalidate()
+        error = nil
+        showingCameraDenied = false
+        guard camera else {
+            showingLibrary = true
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .denied, .restricted:
+            showingCameraDenied = true
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                Task { @MainActor in
+                    if granted {
+                        showingCamera = true
+                    } else {
+                        showingCameraDenied = true
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minHeight: 160, maxHeight: 260)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.72))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Theme.border, lineWidth: 1)
-            )
-        }
-        .padding(16)
-        .scanCard(cornerRadius: 22)
-    }
-
-    private func resultRow(_ field: PresentedResultField) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(field.label.uppercased())
-                .font(.system(size: 11, weight: .semibold, design: .default))
-                .tracking(0.6)
-                .foregroundStyle(Theme.muted)
-            Text(field.value)
-                .font(.system(size: 14, weight: .semibold, design: .default))
-                .foregroundStyle(Theme.ink)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.white.opacity(0.82))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Theme.border, lineWidth: 1)
-        )
-    }
-
-    private func errorCard(message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Theme.ink)
-            Text(message)
-                .font(.system(.footnote, design: .default))
-                .foregroundStyle(Theme.ink)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.black.opacity(0.05))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Theme.border, lineWidth: 1)
-        )
-    }
-
-    private var copyToast: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Color.white)
-            Text(L10n.t("result.copied"))
-                .font(.system(.subheadline, design: .default).weight(.semibold))
-                .foregroundStyle(Color.white)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.black.opacity(0.8), in: Capsule())
-    }
-
-    private func showCopyToast() {
-        withAnimation {
-            didCopyResult = true
-        }
-        Task {
-            try? await Task.sleep(nanoseconds: 1_700_000_000)
-            await MainActor.run {
-                withAnimation {
-                    didCopyResult = false
-                }
-            }
+        case .authorized:
+            showingCamera = true
+        @unknown default:
+            showingCamera = true
         }
     }
 
-    private var loadingOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.18)
-                .ignoresSafeArea()
-
-            VStack(spacing: 12) {
-                ProgressView()
-                    .scaleEffect(1.25)
-                Text(L10n.t("loading.title"))
-                    .font(.system(.headline, design: .default).weight(.semibold))
-            }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 22)
-            .scanCard(cornerRadius: 20)
+    private func receivePhoto(_ document: UIImage?) {
+        guard let document else {
+            error = L10n.t("error.api.invalid_image")
+            return
         }
+        replaceDocument(document)
     }
 
-    private func stageItem(title: String, isActive: Bool) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: .semibold, design: .default))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(isActive ? Theme.accentStrong : Theme.muted)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isActive ? Color.white : Color.white.opacity(0.65))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(isActive ? Color.black.opacity(0.24) : Theme.border, lineWidth: 1)
-            )
-            .animation(AppMotion.quickSpring, value: isActive)
+    private func replaceDocument(_ document: UIImage?) {
+        photoSelection.invalidate()
+        cancelExtraction()
+        Task { await ExportArtifactStore.shared.purgeAllTemporaryFiles() }
+        selection = CropGeometry.whole
+        image = document
+        cropped = nil
+        extractedJSON = ""
+        error = nil
+        notice = nil
+        showingCameraDenied = false
+        didCopy = false
     }
 
-    private func applyNewImage(_ newImage: UIImage) {
-        withAnimation(AppMotion.quickSpring) {
-            image = newImage
-            cropped = nil
-            extractedJSON = ""
-            error = nil
+    private func prepareCrop() -> Bool {
+        guard let image, let output = CropGeometry.crop(image, selection: selection) else {
+            error = L10n.t("error.api.invalid_image")
+            return false
         }
-    }
-
-    private func resetFlow() {
-        withAnimation(AppMotion.quickSpring) {
-            image = nil
-            cropped = nil
-            extractedJSON = ""
-            error = nil
-        }
+        cropped = output
+        return true
     }
 
     private func handleExtractTapped() {
-        guard selectedImage != nil, !isLoading else { return }
+        guard cropped != nil, !isLoading else { return }
         switch cloudConsent {
         case .cloudAllowed:
-            Task { await extract(allowCloud: true) }
+            startExtraction(allowCloud: true)
         case .localOnly:
-            Task { await extract(allowCloud: false) }
+            startExtraction(allowCloud: false)
         case .undecided:
             presentCloudConsent(triggeredByExtraction: true)
         }
@@ -574,7 +495,7 @@ struct RootView: View {
         showingCloudConsent = false
 
         guard shouldContinue else { return }
-        Task { await extract(allowCloud: isCloudProcessingEnabled) }
+        startExtraction(allowCloud: isCloudProcessingEnabled)
     }
 
     private func setCloudConsent(_ consent: CloudConsent) {
